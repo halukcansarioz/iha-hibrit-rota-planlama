@@ -1,0 +1,2128 @@
+<!DOCTYPE html>
+<html lang="tr" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>İHA 3B Hibrit Rota Planlama</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet" />
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
+      background: #040d1a; color: #f8fafc;
+      font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    }
+    .mono { font-family: 'JetBrains Mono', monospace; font-variant-numeric: tabular-nums; }
+    #map { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 1; background: #040d1a; }
+    #airspaceCanvas { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 10; pointer-events: none; }
+    .place-crosshair #map { cursor: crosshair !important; }
+    .uav-pin-drag {
+      width: 28px; height: 28px; border-radius: 9999px;
+      background: transparent; cursor: grab;
+    }
+    .uav-pin-drag:active { cursor: grabbing; }
+
+    .glass {
+      background: rgba(6, 11, 23, 0.84);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      box-shadow: 0 16px 40px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+    }
+
+    input[type="range"].modern-range {
+      -webkit-appearance: none; appearance: none;
+      width: 100%; height: 5px; border-radius: 999px;
+      background: rgba(148, 163, 184, 0.22); outline: none;
+    }
+    input[type="range"].modern-range::-webkit-slider-thumb {
+      -webkit-appearance: none; appearance: none;
+      width: 14px; height: 14px; border-radius: 50%;
+      background: #10b981; cursor: pointer; border: 2px solid #040d1a;
+      box-shadow: 0 0 8px rgba(16, 185, 129, 0.7);
+    }
+
+    .thin-scroll::-webkit-scrollbar { width: 4px; }
+    .thin-scroll::-webkit-scrollbar-track { background: transparent; }
+    .thin-scroll::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.25); border-radius: 999px; }
+
+    .leaflet-control-attribution {
+      background: rgba(4, 13, 26, 0.72) !important; color: #64748b !important;
+      font-size: 9px !important; border-radius: 6px 0 0 0;
+    }
+    .leaflet-control-attribution a { color: #38bdf8 !important; }
+    .leaflet-bar a {
+      background: rgba(6, 11, 23, 0.85) !important; color: #e2e8f0 !important;
+      border-color: rgba(255, 255, 255, 0.1) !important;
+    }
+    .leaflet-bar a:hover { background: rgba(30, 41, 59, 0.95) !important; color: #10b981 !important; }
+  </style>
+</head>
+<body class="relative w-screen h-screen overflow-hidden">
+
+  <!-- 1. Gerçek Uydu / Topografik / Karanlık Harita -->
+  <div id="map"></div>
+
+  <!-- 2. 60 FPS Senkronize Engel, Radar Taraması, 3 Rota & İHA Kanvası -->
+  <canvas id="airspaceCanvas"></canvas>
+
+  <!-- 3. Üst Yüzen Modern Başlık Çubuğu -->
+  <header class="fixed top-3.5 left-3.5 right-3.5 z-20 glass rounded-2xl px-4 py-2 flex flex-wrap items-center justify-between gap-3">
+    <div class="flex items-center gap-2.5">
+      <div class="w-8 h-8 rounded-xl bg-gradient-to-br from-emerald-500/30 to-sky-500/25 border border-emerald-400/35 flex items-center justify-center text-emerald-300 shadow-inner">
+        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+          <path d="M12 2L19 19L12 15.5L5 19L12 2Z" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </div>
+      <div class="flex items-center gap-2.5">
+        <h1 class="text-sm md:text-[15px] font-bold tracking-tight text-white">
+          İHA 3B Hibrit Rota Planlama
+        </h1>
+        <span class="px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-400/25">
+          PSO + Gradyan B-Spline
+        </span>
+      </div>
+    </div>
+
+    <div class="flex flex-wrap items-center gap-2">
+      <button id="btnTurkeyView" type="button" class="px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 text-slate-200 text-xs font-semibold border border-white/10 transition cursor-pointer">
+        Türkiye
+      </button>
+      <button id="btnWorldView" type="button" class="px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 text-emerald-300 text-xs font-semibold border border-white/10 transition cursor-pointer">
+        Bütün Dünya
+      </button>
+      <button id="btnToggle3D" type="button" class="px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 text-amber-300 text-xs font-semibold border border-white/10 transition cursor-pointer">
+        3B İzle
+      </button>
+      <button id="btnToggleCharts" type="button" class="px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 text-sky-300 text-xs font-semibold border border-white/10 transition cursor-pointer">
+        Grafikler
+      </button>
+      <button id="btnRun" type="button" class="px-3.5 py-1.5 rounded-xl bg-sky-500/90 hover:bg-sky-400 text-slate-950 text-xs font-bold shadow-lg shadow-sky-500/20 transition cursor-pointer">
+        Yeniden Hesapla
+      </button>
+      <button id="btnSpeed" type="button" class="px-2.5 py-1.5 rounded-xl text-xs font-bold mono bg-white/5 hover:bg-white/15 text-slate-200 border border-white/10 transition cursor-pointer" title="Simülasyon Hızı">
+        1x
+      </button>
+      <button id="btnFly" type="button" class="px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 text-xs font-bold shadow-lg shadow-emerald-500/20 transition cursor-pointer">
+        Duraklat
+      </button>
+    </div>
+  </header>
+
+  <!-- Seçim Modu İpucu Hapı -->
+  <div id="modeHint" class="hidden fixed top-[70px] left-1/2 -translate-x-1/2 z-20 glass rounded-full px-4 py-1.5 text-xs font-semibold text-emerald-300 border border-emerald-400/35 shadow-xl pointer-events-none"></div>
+
+  <!-- 4. Sol Yüzen Modern Kontrol Paneli -->
+  <aside class="fixed top-[74px] left-3.5 z-20 w-[316px] max-h-[calc(100vh-90px)] overflow-y-auto thin-scroll glass rounded-2xl p-4 space-y-4">
+
+    <!-- Haritada Nokta Yerleştirme -->
+    <div>
+      <div class="flex items-center justify-between mb-2">
+        <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Serbest Rota & Yerleştir</span>
+        <span id="obsCountBadge" class="mono text-[10px] px-2 py-0.5 rounded-full bg-white/5 text-slate-300 border border-white/10">- Engel</span>
+      </div>
+      <button id="btnTwoClick" type="button" data-mode="twoClick" class="mode-btn mb-1.5 w-full py-1.5 px-3 rounded-xl text-xs font-bold bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-400/30 transition cursor-pointer flex items-center justify-center gap-1.5">
+        <span>Haritadan Yeni Rota Çiz (2 Tık)</span>
+      </button>
+      <div class="grid grid-cols-4 gap-1 p-1 rounded-xl bg-black/40 border border-white/5">
+        <button type="button" data-mode="pan" class="mode-btn py-1.5 rounded-lg text-[11px] font-semibold bg-emerald-500 text-slate-950 shadow transition cursor-pointer">Gezin</button>
+        <button type="button" data-mode="start" class="mode-btn py-1.5 rounded-lg text-[11px] font-semibold text-emerald-300 hover:bg-white/5 transition cursor-pointer">Kalkış</button>
+        <button type="button" data-mode="goal" class="mode-btn py-1.5 rounded-lg text-[11px] font-semibold text-sky-300 hover:bg-white/5 transition cursor-pointer">Hedef</button>
+        <button type="button" data-mode="obstacle" class="mode-btn py-1.5 rounded-lg text-[11px] font-semibold text-rose-300 hover:bg-white/5 transition cursor-pointer">Engel</button>
+      </div>
+      <p class="mt-1.5 text-[10px] text-slate-400 leading-snug">
+        Haritada sağ tıklayarak menü açabilir, Kalkış ve Hedefi sürükleyerek taşıyabilirsiniz.
+      </p>
+      <button id="btnClearObs" type="button" class="mt-2 w-full py-1.5 rounded-xl bg-white/[0.03] hover:bg-white/[0.08] text-[11px] text-slate-400 hover:text-slate-200 border border-white/5 transition cursor-pointer">
+        Özel Engelleri Sıfırla
+      </button>
+      <div class="mt-2.5 pt-2.5 border-t border-white/10">
+        <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-400 mb-1.5">Engel Katmanları (Aç / Kapat)</div>
+        <div class="grid grid-cols-2 gap-1.5">
+          <button type="button" data-layer-cat="terrain" class="obs-cat-btn py-1 px-2 rounded-lg text-[10.5px] font-semibold bg-amber-500/15 text-amber-300 border border-amber-400/35 transition cursor-pointer flex items-center gap-1.5">
+            <span class="w-2 h-2 rounded-full bg-amber-400"></span><span>Dağ / Arazi</span>
+          </button>
+          <button type="button" data-layer-cat="nfz" class="obs-cat-btn py-1 px-2 rounded-lg text-[10.5px] font-semibold bg-rose-500/15 text-rose-300 border border-rose-400/35 transition cursor-pointer flex items-center gap-1.5">
+            <span class="w-2 h-2 rounded-full bg-rose-500"></span><span>Radar / NFZ</span>
+          </button>
+          <button type="button" data-layer-cat="tma" class="obs-cat-btn py-1 px-2 rounded-lg text-[10.5px] font-semibold bg-purple-500/15 text-purple-300 border border-purple-400/35 transition cursor-pointer flex items-center gap-1.5">
+            <span class="w-2 h-2 rounded-full bg-purple-400"></span><span>Havalimanı</span>
+          </button>
+          <button type="button" data-layer-cat="tower" class="obs-cat-btn py-1 px-2 rounded-lg text-[10.5px] font-semibold bg-orange-500/15 text-orange-300 border border-orange-400/35 transition cursor-pointer flex items-center gap-1.5">
+            <span class="w-2 h-2 rounded-full bg-orange-400"></span><span>Kule / Mania</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Koridor ve Harita Stili -->
+    <div class="grid grid-cols-2 gap-2 pt-3 border-t border-white/10">
+      <div>
+        <label class="block text-[10px] font-semibold uppercase tracking-wider text-slate-400 mb-1">Koridor</label>
+        <select id="selRoute" class="w-full bg-slate-900/90 border border-white/10 rounded-xl px-2.5 py-1.5 text-xs text-slate-100 focus:outline-none focus:border-emerald-400">
+          <option value="kocaeli_ankara">Kocaeli → Ankara</option>
+          <option value="istanbul_bursa">İstanbul → Bursa</option>
+          <option value="ankara_konya">Ankara → Konya</option>
+          <option value="izmir_antalya">İzmir → Antalya</option>
+          <option value="erzurum_trabzon">Erzurum → Trabzon</option>
+          <option value="custom">Serbest Rota (Özel)</option>
+        </select>
+      </div>
+      <div>
+        <label class="block text-[10px] font-semibold uppercase tracking-wider text-slate-400 mb-1">Harita Stili</label>
+        <select id="selLayer" class="w-full bg-slate-900/90 border border-white/10 rounded-xl px-2.5 py-1.5 text-xs text-slate-100 focus:outline-none focus:border-emerald-400">
+          <option value="imagery">Uydu (Hava Sahaları)</option>
+          <option value="dark">Karanlık Modern</option>
+          <option value="topo">Topografik</option>
+          <option value="street">Sokak & Karayolu</option>
+          <option value="natgeo">National Geographic</option>
+          <option value="physical">Fiziki Yeryüzü</option>
+          <option value="light">Açık Minimal</option>
+          <option value="ocean">Okyanus & Deniz</option>
+        </select>
+      </div>
+    </div>
+
+    <!-- Optimizasyon Sürgüleri -->
+    <div class="space-y-3 pt-3 border-t border-white/10">
+      <div>
+        <div class="flex justify-between text-[11px] text-slate-300 mb-1.5">
+          <span>PSO Parçacık</span>
+          <span id="valParticles" class="mono text-emerald-400 font-semibold">35</span>
+        </div>
+        <input id="inpParticles" type="range" min="15" max="60" step="5" value="35" class="modern-range" />
+      </div>
+      <div>
+        <div class="flex justify-between text-[11px] text-slate-300 mb-1.5">
+          <span>Gradyan Pürüzsüzleştirme</span>
+          <span id="valSmooth" class="mono text-emerald-400 font-semibold">1.3</span>
+        </div>
+        <input id="inpSmooth" type="range" min="0.3" max="2.5" step="0.1" value="1.3" class="modern-range" />
+      </div>
+      <div>
+        <div class="flex justify-between text-[11px] text-slate-300 mb-1.5">
+          <span>Güvenlik Payı</span>
+          <span id="valMargin" class="mono text-emerald-400 font-semibold">6 km</span>
+        </div>
+        <input id="inpMargin" type="range" min="2" max="14" step="1" value="6" class="modern-range" />
+      </div>
+      <div class="grid grid-cols-2 gap-2 pt-1">
+        <div>
+          <label class="block text-[9.5px] font-semibold uppercase tracking-wider text-slate-400 mb-1">Rastgelelik Modu</label>
+          <select id="selRandMode" class="w-full bg-slate-900/90 border border-white/10 rounded-lg px-2 py-1 text-[11px] text-slate-100 focus:outline-none focus:border-emerald-400">
+            <option value="seed">Sabit Tohum (Seed)</option>
+            <option value="zero">Sıfır Rastgelelik</option>
+            <option value="free">Serbest Rastgele</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-[9.5px] font-semibold uppercase tracking-wider text-slate-400 mb-1">Tohum (Seed)</label>
+          <input id="inpSeed" type="number" value="42" min="0" step="1" class="w-full bg-slate-900/90 border border-white/10 rounded-lg px-2 py-1 text-[11px] mono text-emerald-300 focus:outline-none focus:border-emerald-400" />
+        </div>
+      </div>
+      <div class="grid grid-cols-3 gap-1.5">
+        <div>
+          <label class="block text-[9.5px] font-semibold uppercase tracking-wider text-slate-400 mb-1">c1 (Bilişsel)</label>
+          <input id="inpC1" type="number" value="1.65" min="0.1" max="3.0" step="0.05" class="w-full bg-slate-900/90 border border-white/10 rounded-lg px-2 py-1 text-[11px] mono text-slate-100 focus:outline-none focus:border-emerald-400" />
+        </div>
+        <div>
+          <label class="block text-[9.5px] font-semibold uppercase tracking-wider text-slate-400 mb-1">c2 (Sosyal)</label>
+          <input id="inpC2" type="number" value="1.65" min="0.1" max="3.0" step="0.05" class="w-full bg-slate-900/90 border border-white/10 rounded-lg px-2 py-1 text-[11px] mono text-slate-100 focus:outline-none focus:border-emerald-400" />
+        </div>
+        <div>
+          <label class="block text-[9.5px] font-semibold uppercase tracking-wider text-slate-400 mb-1">Yön Tercihi</label>
+          <select id="selDirBias" class="w-full bg-slate-900/90 border border-white/10 rounded-lg px-1.5 py-1 text-[11px] text-slate-100 focus:outline-none focus:border-emerald-400">
+            <option value="auto">Otomatik</option>
+            <option value="left">Sol / Kuzey</option>
+            <option value="right">Sağ / Güney</option>
+          </select>
+        </div>
+      </div>
+    </div>
+
+    <!-- Yöntem Karşılaştırma Kartları -->
+    <div class="pt-3 border-t border-white/10 space-y-2">
+      <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Algoritma Performansı</div>
+
+      <label class="flex items-center justify-between p-2.5 rounded-xl bg-white/[0.03] hover:bg-white/[0.06] border border-white/5 border-l-2 border-l-rose-500 transition cursor-pointer">
+        <div class="flex items-center gap-2.5">
+          <input id="chkGrad" type="checkbox" checked class="accent-rose-500 rounded" />
+          <div>
+            <div class="text-xs font-semibold text-rose-300">Salt Gradyan</div>
+            <div id="mGradSub" class="mono text-[10px] text-slate-400">-</div>
+          </div>
+        </div>
+        <span id="mGradBadge" class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-rose-500/15 text-rose-300 border border-rose-500/20">-</span>
+      </label>
+
+      <label class="flex items-center justify-between p-2.5 rounded-xl bg-white/[0.03] hover:bg-white/[0.06] border border-white/5 border-l-2 border-l-amber-400 transition cursor-pointer">
+        <div class="flex items-center gap-2.5">
+          <input id="chkPso" type="checkbox" checked class="accent-amber-400 rounded" />
+          <div>
+            <div class="text-xs font-semibold text-amber-300">Salt PSO</div>
+            <div id="mPsoSub" class="mono text-[10px] text-slate-400">-</div>
+          </div>
+        </div>
+        <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/20">Köşeli</span>
+      </label>
+
+      <label class="flex items-center justify-between p-2.5 rounded-xl bg-emerald-500/10 hover:bg-emerald-500/15 border border-emerald-400/25 border-l-2 border-l-emerald-400 transition cursor-pointer">
+        <div class="flex items-center gap-2.5">
+          <input id="chkHyb" type="checkbox" checked class="accent-emerald-400 rounded" />
+          <div>
+            <div class="text-xs font-bold text-emerald-300">Hibrit (PSO + Gradyan)</div>
+            <div id="mHybSub" class="mono text-[10px] text-slate-200">-</div>
+          </div>
+        </div>
+        <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/30">C² Optimum</span>
+      </label>
+    </div>
+
+    <div class="pt-2 border-t border-white/10 flex items-center justify-between text-[11px]">
+      <span class="text-slate-400">İHA Telemetri</span>
+      <span id="flightStatus" class="mono text-emerald-400 font-semibold">Hazır</span>
+    </div>
+  </aside>
+
+  <!-- Sağ Alt Minimal Engel Lejantı -->
+  <div class="fixed bottom-4 right-4 z-10 glass rounded-full px-3.5 py-1.5 flex items-center gap-3 text-[10px] font-medium text-slate-200">
+    <span class="inline-flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-amber-400"></span>Dağ / Arazi</span>
+    <span class="inline-flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-rose-500"></span>Radar / NFZ</span>
+    <span class="inline-flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-purple-400"></span>Havalimanı TMA</span>
+    <span class="inline-flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-orange-400"></span>Kule / Mania</span>
+  </div>
+
+  <!-- Engel Hover Bilgi Balonu -->
+  <div id="obsTooltip" class="hidden fixed z-30 pointer-events-none glass rounded-xl px-2.5 py-1.5 text-[10px] shadow-xl border border-white/15 max-w-[230px]"></div>
+
+  <!-- Harita Sağ Tık Menüsü -->
+  <div id="mapContextMenu" class="hidden fixed z-30 w-52 glass rounded-xl p-1.5 shadow-2xl border border-white/15 space-y-0.5">
+    <div id="ctxCoords" class="mono text-[10px] text-slate-400 px-2.5 py-1 border-b border-white/10 mb-1">-</div>
+    <button id="ctxSetGoal" type="button" class="w-full text-left px-2.5 py-1.5 rounded-lg text-xs font-semibold text-sky-300 hover:bg-sky-500/15 transition cursor-pointer flex items-center gap-2">
+      <span class="w-2 h-2 rounded-full bg-sky-400"></span><span>Burayı Hedef Yap</span>
+    </button>
+    <button id="ctxSetStart" type="button" class="w-full text-left px-2.5 py-1.5 rounded-lg text-xs font-semibold text-emerald-300 hover:bg-emerald-500/15 transition cursor-pointer flex items-center gap-2">
+      <span class="w-2 h-2 rounded-full bg-emerald-400"></span><span>Burayı Kalkış Yap</span>
+    </button>
+    <button id="ctxAddObs" type="button" class="w-full text-left px-2.5 py-1.5 rounded-lg text-xs font-semibold text-rose-300 hover:bg-rose-500/15 transition cursor-pointer flex items-center gap-2">
+      <span class="w-2 h-2 rounded-full bg-rose-400"></span><span>Buraya Engel Ekle</span>
+    </button>
+  </div>
+
+  <!-- 3B İHA Takip ve Hava Sahası Penceresi -->
+  <section id="view3DModal" class="hidden fixed inset-0 z-40 bg-black/70 flex items-center justify-center p-4">
+    <div class="w-full max-w-4xl glass rounded-2xl overflow-hidden shadow-2xl border border-white/15">
+      <div class="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 border-b border-white/10 bg-slate-950/80">
+        <div class="flex items-center gap-2.5">
+          <span class="text-xs font-bold text-white">3B İHA Uçuş İzleme</span>
+          <span id="telemetry3D" class="mono text-[11px] text-emerald-300">-</span>
+        </div>
+        <div class="flex items-center gap-2">
+          <button id="btnFly3D" type="button" class="px-2.5 py-1 rounded-lg bg-sky-500/20 hover:bg-sky-500/30 text-sky-300 text-[11px] font-semibold border border-sky-400/30 transition cursor-pointer">
+            Duraklat
+          </button>
+          <button id="btnCamMode" type="button" class="px-2.5 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 text-[11px] font-semibold border border-emerald-400/30 transition cursor-pointer">
+            Kamera: İHA Takip
+          </button>
+          <button id="btnResetCam3D" type="button" class="px-2.5 py-1 rounded-lg bg-white/5 hover:bg-white/15 text-slate-200 text-[11px] font-semibold border border-white/15 transition cursor-pointer">
+            Sıfırla
+          </button>
+          <button id="btnClose3D" type="button" class="w-7 h-7 rounded-lg bg-white/5 hover:bg-rose-500/30 text-slate-300 text-xs font-bold cursor-pointer">✕</button>
+        </div>
+      </div>
+      <div class="relative bg-[#030816]">
+        <canvas id="canvas3D" width="900" height="480" class="w-full h-[460px] block cursor-grab active:cursor-grabbing"></canvas>
+        <div class="absolute bottom-3 left-3 text-[10px] text-slate-400 bg-black/60 px-2.5 py-1 rounded-lg pointer-events-none">
+          Fareyle sürükleyerek döndürün · Tekerlekle yakınlaştırın
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Sağ Alt Açılır Modern Grafikler Paneli -->
+  <section id="chartsDrawer" class="hidden fixed bottom-12 right-4 z-20 w-[440px] max-w-[calc(100vw-2rem)] glass rounded-2xl p-4 space-y-3">
+    <div class="flex items-center justify-between gap-2">
+      <span class="text-xs font-bold text-white">3B İrtifa & Yakınsama</span>
+      <div class="flex items-center gap-1.5">
+        <button id="btnExportCsv" type="button" class="px-2 py-0.5 rounded-md bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 text-[10px] font-semibold border border-emerald-400/25 transition cursor-pointer" title="Rota noktalarını CSV olarak indir">CSV</button>
+        <button id="btnExportJson" type="button" class="px-2 py-0.5 rounded-md bg-sky-500/15 hover:bg-sky-500/25 text-sky-300 text-[10px] font-semibold border border-sky-400/25 transition cursor-pointer" title="Tam optimizasyon raporunu JSON olarak indir">JSON</button>
+        <button id="btnCloseCharts" type="button" class="w-6 h-6 rounded-lg bg-white/5 hover:bg-white/15 text-slate-300 text-xs font-bold cursor-pointer">✕</button>
+      </div>
+    </div>
+    <div class="h-36 bg-black/35 rounded-xl p-2 border border-white/5">
+      <canvas id="chartAltitude"></canvas>
+    </div>
+    <div class="h-36 bg-black/35 rounded-xl p-2 border border-white/5">
+      <canvas id="chartConvergence"></canvas>
+    </div>
+  </section>
+
+  <script>
+    const CORRIDORS = {
+      kocaeli_ankara:  { start: { lat: 40.7656, lng: 29.9406, alt: 450,  name: "Kocaeli" },  goal: { lat: 39.7700, lng: 32.8200, alt: 1050, name: "Ankara (Gölbaşı)" } },
+      istanbul_bursa:  { start: { lat: 40.9600, lng: 28.7800, alt: 350,  name: "İstanbul (Batı)" }, goal: { lat: 40.2300, lng: 28.9000, alt: 550,  name: "Bursa (Nilüfer)" } },
+      ankara_konya:    { start: { lat: 39.7700, lng: 32.8200, alt: 1050, name: "Ankara (Gölbaşı)" },   goal: { lat: 37.7600, lng: 32.4300, alt: 1150, name: "Konya (Meram)" } },
+      izmir_antalya:   { start: { lat: 38.4127, lng: 27.1384, alt: 300,  name: "İzmir" },    goal: { lat: 36.9009, lng: 30.6937, alt: 400,  name: "Antalya" } },
+      erzurum_trabzon: { start: { lat: 39.9300, lng: 40.8200, alt: 1950, name: "Erzurum (Batı)" },  goal: { lat: 41.0200, lng: 39.5200, alt: 350,  name: "Trabzon (Akçaabat)" } }
+    };
+
+    const BASE_OBSTACLES = [
+      // Türkiye (Dağlar, SAM Radarları, NFZ, Kuleler & TMA)
+      { lat: 41.275, lng: 28.752, rKm: 15, hM: 2200, type: "tma",     label: "İstanbul Havalimanı (LTFM) TMA" },
+      { lat: 40.898, lng: 29.309, rKm: 12, hM: 2000, type: "tma",     label: "Sabiha Gökçen (LTFJ) TMA" },
+      { lat: 41.020, lng: 29.070, rKm: 6,  hM: 369,  type: "tower",   label: "Çamlıca Kulesi (369m)" },
+      { lat: 40.340, lng: 26.630, rKm: 6,  hM: 318,  type: "tower",   label: "1915 Çanakkale Pilonu (318m)" },
+      { lat: 40.680, lng: 29.050, rKm: 14, hM: 1900, type: "nfz",     label: "Marmara Sivil Koridor Kısıtı" },
+      { lat: 40.450, lng: 29.150, rKm: 12, hM: 2200, type: "terrain", label: "Armutlu Yarımadası Tepeleri" },
+      { lat: 40.070, lng: 29.220, rKm: 14, hM: 2543, type: "terrain", label: "Uludağ Yüksek Arazi" },
+      { lat: 40.660, lng: 30.850, rKm: 18, hM: 2100, type: "terrain", label: "Sapanca–Akyazı Yüksek Arazi" },
+      { lat: 40.480, lng: 31.650, rKm: 22, hM: 2500, type: "nfz",     label: "Bolu Dağı / Köroğlu Yasak Bölge" },
+      { lat: 41.060, lng: 33.730, rKm: 20, hM: 2587, type: "terrain", label: "Ilgaz Dağları" },
+      { lat: 42.020, lng: 35.150, rKm: 22, hM: 2600, type: "nfz",     label: "Sinop Test Sahası NFZ" },
+      { lat: 40.050, lng: 32.520, rKm: 24, hM: 3200, type: "nfz",     label: "S-400 Triumf Mürted Radarı" },
+      { lat: 40.128, lng: 32.995, rKm: 14, hM: 2300, type: "tma",     label: "Esenboğa (LTAC) TMA" },
+      { lat: 39.810, lng: 33.010, rKm: 6,  hM: 265,  type: "tower",   label: "Elmadağ TRT Kulesi (265m)" },
+      { lat: 38.950, lng: 34.650, rKm: 26, hM: 3200, type: "nfz",     label: "SİPER Blok-1 İç Anadolu Radarı" },
+      { lat: 39.420, lng: 36.850, rKm: 24, hM: 3000, type: "nfz",     label: "KORAL EW / Radar Sivas" },
+      { lat: 38.650, lng: 32.580, rKm: 22, hM: 2200, type: "nfz",     label: "Tuz Gölü Atış & Koruma Alanı" },
+      { lat: 38.530, lng: 35.450, rKm: 24, hM: 3917, type: "terrain", label: "Erciyes Dağı" },
+      { lat: 38.130, lng: 34.170, rKm: 18, hM: 3268, type: "terrain", label: "Hasan Dağı" },
+      { lat: 38.450, lng: 38.120, rKm: 24, hM: 3000, type: "nfz",     label: "HİSAR-O+ Erhaç Radarı" },
+      { lat: 38.230, lng: 27.180, rKm: 12, hM: 2000, type: "tma",     label: "Adnan Menderes (LTBJ) TMA" },
+      { lat: 37.900, lng: 28.450, rKm: 24, hM: 2300, type: "terrain", label: "Aydın Dağları" },
+      { lat: 37.450, lng: 29.650, rKm: 25, hM: 2600, type: "terrain", label: "Batı Toroslar" },
+      { lat: 36.920, lng: 30.890, rKm: 12, hM: 2100, type: "tma",     label: "Antalya (LTAI) TMA" },
+      { lat: 37.380, lng: 34.480, rKm: 24, hM: 3524, type: "terrain", label: "Bolkar Dağları / Toroslar" },
+      { lat: 37.820, lng: 35.120, rKm: 24, hM: 3756, type: "terrain", label: "Aladağlar Demirkazık" },
+      { lat: 36.140, lng: 33.540, rKm: 22, hM: 2500, type: "nfz",     label: "Akkuyu Nükleer Koruma Sahası" },
+      { lat: 40.995, lng: 39.789, rKm: 12, hM: 2100, type: "tma",     label: "Trabzon (LTCG) TMA" },
+      { lat: 40.830, lng: 41.160, rKm: 24, hM: 3937, type: "terrain", label: "Kaçkar Dağları" },
+      { lat: 39.850, lng: 41.280, rKm: 22, hM: 3176, type: "terrain", label: "Palandöken" },
+      { lat: 38.930, lng: 42.830, rKm: 24, hM: 4058, type: "terrain", label: "Süphan Dağı" },
+      { lat: 39.700, lng: 44.300, rKm: 28, hM: 5137, type: "terrain", label: "Ağrı Dağı" },
+      { lat: 37.480, lng: 44.000, rKm: 24, hM: 4135, type: "terrain", label: "Cilo / Uludoruk" },
+      { lat: 37.890, lng: 40.200, rKm: 14, hM: 2300, type: "tma",     label: "Diyarbakır (LTCC) TMA" },
+      { lat: 39.920, lng: 32.800, rKm: 12, hM: 2200, type: "nfz",     label: "Ankara Merkez / Beştepe NFZ" },
+      { lat: 41.050, lng: 29.040, rKm: 10, hM: 1800, type: "nfz",     label: "İstanbul Boğazı Koruma NFZ" },
+      { lat: 37.000, lng: 35.425, rKm: 15, hM: 2200, type: "tma",     label: "Adana / İncirlik (LTAG) TMA" },
+      { lat: 37.979, lng: 32.562, rKm: 14, hM: 2200, type: "tma",     label: "Konya (LTAN) TMA" },
+      { lat: 38.770, lng: 35.495, rKm: 13, hM: 2200, type: "tma",     label: "Kayseri (LTAU) TMA" },
+      { lat: 39.784, lng: 30.582, rKm: 13, hM: 2100, type: "tma",     label: "Eskişehir (LTBI) TMA" },
+      { lat: 38.435, lng: 38.091, rKm: 13, hM: 2200, type: "tma",     label: "Malatya Erhaç (LTAT) TMA" },
+      { lat: 39.956, lng: 41.170, rKm: 13, hM: 2400, type: "tma",     label: "Erzurum (LTCE) TMA" },
+      { lat: 38.468, lng: 43.332, rKm: 13, hM: 2400, type: "tma",     label: "Van Ferit Melen (LTCI) TMA" },
+      { lat: 41.254, lng: 36.567, rKm: 13, hM: 2000, type: "tma",     label: "Samsun Çarşamba (LTFH) TMA" },
+      { lat: 37.250, lng: 27.664, rKm: 13, hM: 2000, type: "tma",     label: "Milas-Bodrum (LTFE) TMA" },
+      { lat: 36.713, lng: 28.792, rKm: 13, hM: 2000, type: "tma",     label: "Dalaman (LTBS) TMA" },
+      { lat: 36.947, lng: 37.479, rKm: 13, hM: 2100, type: "tma",     label: "Gaziantep (LTAJ) TMA" },
+      // Balkanlar & Güneydoğu Avrupa
+      { lat: 44.818, lng: 20.309, rKm: 20, hM: 2200, type: "tma",     label: "Belgrad (LYBE) TMA" },
+      { lat: 43.330, lng: 22.650, rKm: 22, hM: 2169, type: "terrain", label: "Stara Planina (Balkan Dağları)" },
+      { lat: 43.270, lng: 20.820, rKm: 18, hM: 2017, type: "terrain", label: "Kopaonik Dağları" },
+      { lat: 42.573, lng: 21.036, rKm: 15, hM: 2000, type: "tma",     label: "Priştine (BKPR) TMA" },
+      { lat: 42.060, lng: 20.800, rKm: 22, hM: 2747, type: "terrain", label: "Şar Dağları (Titov Vrv)" },
+      { lat: 41.961, lng: 21.621, rKm: 16, hM: 2100, type: "tma",     label: "Üsküp (LWSK) TMA" },
+      { lat: 42.695, lng: 23.406, rKm: 20, hM: 2200, type: "tma",     label: "Sofya (LBSF) TMA" },
+      { lat: 42.180, lng: 23.580, rKm: 24, hM: 2925, type: "terrain", label: "Rila Dağları (Musala)" },
+      { lat: 41.480, lng: 22.700, rKm: 18, hM: 2200, type: "nfz",     label: "Struma / Sınır Hava Sahası" },
+      { lat: 40.520, lng: 23.020, rKm: 18, hM: 2100, type: "tma",     label: "Selanik (LGTS) TMA" },
+      { lat: 40.085, lng: 22.358, rKm: 20, hM: 2917, type: "terrain", label: "Olimpos Dağı (Yunanistan)" },
+      { lat: 39.850, lng: 21.150, rKm: 24, hM: 2637, type: "terrain", label: "Pindus Dağları" },
+      { lat: 37.936, lng: 23.944, rKm: 22, hM: 2300, type: "tma",     label: "Atina (LGAV) TMA" },
+      { lat: 41.415, lng: 19.721, rKm: 16, hM: 2000, type: "tma",     label: "Tiran (LATI) TMA" },
+      { lat: 42.440, lng: 19.750, rKm: 22, hM: 2694, type: "terrain", label: "Prokletije (Arnavut Alpleri)" },
+      { lat: 44.571, lng: 26.102, rKm: 22, hM: 2300, type: "tma",     label: "Bükreş (LROP) TMA" },
+      { lat: 45.600, lng: 24.730, rKm: 30, hM: 2544, type: "terrain", label: "Güney Karpatlar" },
+      // Avrupa
+      { lat: 45.833, lng: 6.865,  rKm: 35, hM: 4808, type: "terrain", label: "Mont Blanc (Alpler)" },
+      { lat: 45.977, lng: 7.659,  rKm: 28, hM: 4478, type: "terrain", label: "Matterhorn (İsviçre Alpleri)" },
+      { lat: 46.540, lng: 11.850, rKm: 28, hM: 3343, type: "terrain", label: "Dolomitler (İtalya)" },
+      { lat: 41.800, lng: 12.239, rKm: 24, hM: 2400, type: "tma",     label: "Roma Fiumicino (LIRF) TMA" },
+      { lat: 45.630, lng: 8.723,  rKm: 22, hM: 2400, type: "tma",     label: "Milano Malpensa (LIMC) TMA" },
+      { lat: 37.751, lng: 14.993, rKm: 20, hM: 3357, type: "terrain", label: "Etna Yanardağı" },
+      { lat: 42.632, lng: 0.657,  rKm: 30, hM: 3404, type: "terrain", label: "Pireneler" },
+      { lat: 40.494, lng: -3.567, rKm: 25, hM: 2400, type: "tma",     label: "Madrid (LEMD) TMA" },
+      { lat: 41.297, lng: 2.078,  rKm: 22, hM: 2300, type: "tma",     label: "Barselona (LEBL) TMA" },
+      { lat: 37.053, lng: -3.311, rKm: 24, hM: 3479, type: "terrain", label: "Sierra Nevada (İspanya)" },
+      { lat: 51.470, lng: -0.454, rKm: 28, hM: 2500, type: "tma",     label: "Londra Heathrow (EGLL) TMA" },
+      { lat: 49.010, lng: 2.548,  rKm: 28, hM: 2500, type: "tma",     label: "Paris CDG (LFPG) TMA" },
+      { lat: 48.858, lng: 2.294,  rKm: 8,  hM: 330,  type: "tower",   label: "Eyfel Kulesi (330m)" },
+      { lat: 50.038, lng: 8.562,  rKm: 25, hM: 2400, type: "tma",     label: "Frankfurt (EDDF) TMA" },
+      { lat: 48.354, lng: 11.786, rKm: 22, hM: 2400, type: "tma",     label: "Münih (EDDM) TMA" },
+      { lat: 52.520, lng: 13.410, rKm: 14, hM: 2000, type: "nfz",     label: "Berlin ED-R146 NFZ" },
+      { lat: 48.110, lng: 16.570, rKm: 22, hM: 2300, type: "tma",     label: "Viyana (LOWW) TMA" },
+      { lat: 47.465, lng: 8.549,  rKm: 20, hM: 2400, type: "tma",     label: "Zürih (LSZH) TMA" },
+      { lat: 52.309, lng: 4.764,  rKm: 22, hM: 2300, type: "tma",     label: "Amsterdam (EHAM) TMA" },
+      { lat: 52.166, lng: 20.967, rKm: 22, hM: 2300, type: "tma",     label: "Varşova (EPWA) TMA" },
+      { lat: 59.652, lng: 17.919, rKm: 22, hM: 2200, type: "tma",     label: "Stokholm (ESSA) TMA" },
+      { lat: 61.636, lng: 8.312,  rKm: 32, hM: 2469, type: "terrain", label: "İskandinav Dağları" },
+      // Kafkasya, Orta Doğu & Asya
+      { lat: 43.350, lng: 42.445, rKm: 38, hM: 5642, type: "terrain", label: "Elbruz Dağı (Kafkaslar)" },
+      { lat: 42.699, lng: 44.518, rKm: 26, hM: 5054, type: "terrain", label: "Kazbek Dağı" },
+      { lat: 41.669, lng: 44.955, rKm: 20, hM: 2300, type: "tma",     label: "Tiflis (UGTB) TMA" },
+      { lat: 40.468, lng: 50.047, rKm: 22, hM: 2300, type: "tma",     label: "Bakü (UBBB) TMA" },
+      { lat: 35.952, lng: 52.110, rKm: 36, hM: 5610, type: "terrain", label: "Demavend Dağı (İran)" },
+      { lat: 35.416, lng: 51.152, rKm: 24, hM: 2500, type: "tma",     label: "Tahran (OIIE) TMA" },
+      { lat: 32.500, lng: 50.100, rKm: 40, hM: 4409, type: "terrain", label: "Zagros Dağları" },
+      { lat: 33.262, lng: 44.235, rKm: 22, hM: 2400, type: "tma",     label: "Bağdat (ORBI) TMA" },
+      { lat: 31.723, lng: 35.993, rKm: 20, hM: 2200, type: "tma",     label: "Amman (OJAI) TMA" },
+      { lat: 24.958, lng: 46.699, rKm: 26, hM: 2500, type: "tma",     label: "Riyad (OERK) TMA" },
+      { lat: 25.273, lng: 51.608, rKm: 22, hM: 2400, type: "tma",     label: "Doha (OTHH) TMA" },
+      { lat: 25.253, lng: 55.366, rKm: 26, hM: 2500, type: "tma",     label: "Dubai (OMDB) TMA" },
+      { lat: 55.973, lng: 37.415, rKm: 30, hM: 2600, type: "tma",     label: "Moskova (UUEE) TMA" },
+      { lat: 43.352, lng: 77.041, rKm: 24, hM: 2500, type: "tma",     label: "Almatı (UAAA) TMA" },
+      { lat: 42.035, lng: 80.129, rKm: 55, hM: 7439, type: "terrain", label: "Tanrı Dağları (Tian Shan)" },
+      { lat: 28.556, lng: 77.100, rKm: 28, hM: 2600, type: "tma",     label: "Yeni Delhi (VIDP) TMA" },
+      { lat: 27.988, lng: 86.925, rKm: 80, hM: 8849, type: "terrain", label: "Everest / Himalayalar" },
+      { lat: 35.880, lng: 76.515, rKm: 65, hM: 8611, type: "terrain", label: "K2 / Karakurum" },
+      { lat: 13.690, lng: 100.750,rKm: 26, hM: 2400, type: "tma",     label: "Bangkok (VTBS) TMA" },
+      { lat: 1.350,  lng: 103.994,rKm: 22, hM: 2400, type: "tma",     label: "Singapur (WSSS) TMA" },
+      { lat: 40.080, lng: 116.603,rKm: 30, hM: 2500, type: "tma",     label: "Pekin Başkent (ZBAA) TMA" },
+      { lat: 31.143, lng: 121.805,rKm: 28, hM: 2500, type: "tma",     label: "Şanghay (ZSPD) TMA" },
+      { lat: 37.460, lng: 126.441,rKm: 26, hM: 2500, type: "tma",     label: "Seul Incheon (RKSI) TMA" },
+      { lat: 35.361, lng: 138.727,rKm: 32, hM: 3776, type: "terrain", label: "Fuji Dağı (Japonya)" },
+      { lat: 35.549, lng: 139.780,rKm: 28, hM: 2500, type: "tma",     label: "Tokyo Haneda (RJTT) TMA" },
+      { lat: 35.710, lng: 139.810,rKm: 10, hM: 634,  type: "tower",   label: "Tokyo Skytree (634m)" },
+      // Afrika, Amerika & Okyanusya
+      { lat: 30.122, lng: 31.406, rKm: 25, hM: 2400, type: "tma",     label: "Kahire (HECA) TMA" },
+      { lat: 31.060, lng: -7.915, rKm: 32, hM: 4167, type: "terrain", label: "Atlas Dağları (Toubkal)" },
+      { lat: 8.978,  lng: 38.799, rKm: 24, hM: 2800, type: "tma",     label: "Addis Ababa (HAAB) TMA" },
+      { lat: -3.067, lng: 37.356, rKm: 38, hM: 5895, type: "terrain", label: "Kilimanjaro Dağı" },
+      { lat: -26.139,lng: 28.246, rKm: 26, hM: 2500, type: "tma",     label: "Johannesburg (FAOR) TMA" },
+      { lat: 63.069, lng: -151.007,rKm: 55, hM: 6190, type: "terrain", label: "Denali Dağı (Alaska)" },
+      { lat: 39.118, lng: -106.445,rKm: 45, hM: 4401, type: "terrain", label: "Rocky Dağları" },
+      { lat: 36.579, lng: -118.292,rKm: 38, hM: 4421, type: "terrain", label: "Mount Whitney" },
+      { lat: 37.243, lng: -115.793,rKm: 42, hM: 4000, type: "nfz",     label: "Nevada Test Sahası (NFZ)" },
+      { lat: 40.641, lng: -73.778, rKm: 30, hM: 2600, type: "tma",     label: "New York JFK (KJFK) TMA" },
+      { lat: 38.898, lng: -77.037, rKm: 26, hM: 3000, type: "nfz",     label: "Washington D.C. (P-56 NFZ)" },
+      { lat: 19.436, lng: -99.072, rKm: 26, hM: 2800, type: "tma",     label: "Mexico City (MMMX) TMA" },
+      { lat: -23.436,lng: -46.473, rKm: 28, hM: 2500, type: "tma",     label: "São Paulo (SBGR) TMA" },
+      { lat: -32.653,lng: -70.011, rKm: 50, hM: 6961, type: "terrain", label: "Aconcagua (And Dağları)" },
+      { lat: -36.456,lng: 148.264, rKm: 32, hM: 2228, type: "terrain", label: "Mount Kosciuszko" },
+      { lat: -33.940,lng: 151.175, rKm: 26, hM: 2400, type: "tma",     label: "Sidney (YSSY) TMA" },
+      // Ek Küresel Dağlar, Havalimanları ve Kuleler
+      { lat: 60.192, lng: 11.100,  rKm: 20, hM: 2200, type: "tma",     label: "Oslo (ENGM) TMA" },
+      { lat: 60.317, lng: 24.963,  rKm: 20, hM: 2200, type: "tma",     label: "Helsinki (EFHK) TMA" },
+      { lat: 55.618, lng: 12.656,  rKm: 20, hM: 2200, type: "tma",     label: "Kopenhag (EKCH) TMA" },
+      { lat: 38.781, lng: -9.136,  rKm: 22, hM: 2300, type: "tma",     label: "Lizbon (LPPT) TMA" },
+      { lat: 50.090, lng: 20.000,  rKm: 28, hM: 2655, type: "terrain", label: "Tatra Dağları (Karpatlar)" },
+      { lat: 47.437, lng: 19.256,  rKm: 20, hM: 2200, type: "tma",     label: "Budapeşte (LHBP) TMA" },
+      { lat: 50.101, lng: 14.260,  rKm: 20, hM: 2200, type: "tma",     label: "Prag (LKPR) TMA" },
+      { lat: 50.401, lng: 30.451,  rKm: 22, hM: 2300, type: "tma",     label: "Kiev (UKBB) TMA" },
+      { lat: 33.370, lng: -7.589,  rKm: 22, hM: 2300, type: "tma",     label: "Kazablanka (GMMN) TMA" },
+      { lat: 36.691, lng: 3.215,   rKm: 20, hM: 2200, type: "tma",     label: "Cezayir (DAAG) TMA" },
+      { lat: 36.851, lng: 10.227,  rKm: 18, hM: 2100, type: "tma",     label: "Tunus (DTTA) TMA" },
+      { lat: 24.713, lng: 46.675,  rKm: 8,  hM: 312,  type: "tower",   label: "Riyad Kingdom Kulesi (312m)" },
+      { lat: 25.197, lng: 55.274,  rKm: 10, hM: 828,  type: "tower",   label: "Burj Khalifa (828m)" },
+      { lat: 22.309, lng: 113.915, rKm: 26, hM: 2500, type: "tma",     label: "Hong Kong (VHHH) TMA" },
+      { lat: 25.078, lng: 121.233, rKm: 24, hM: 2400, type: "tma",     label: "Taipei (RCTP) TMA" },
+      { lat: 25.034, lng: 121.564, rKm: 8,  hM: 508,  type: "tower",   label: "Taipei 101 (508m)" },
+      { lat: 3.158,  lng: 101.712, rKm: 8,  hM: 452,  type: "tower",   label: "Petronas Kuleleri (452m)" },
+      { lat: 2.746,  lng: 101.710, rKm: 24, hM: 2400, type: "tma",     label: "Kuala Lumpur (WMKK) TMA" },
+      { lat: -6.126, lng: 106.656, rKm: 26, hM: 2500, type: "tma",     label: "Cakarta (WIII) TMA" },
+      { lat: 19.089, lng: 72.868,  rKm: 24, hM: 2400, type: "tma",     label: "Mumbai (VABB) TMA" },
+      { lat: 33.616, lng: 73.099,  rKm: 22, hM: 2400, type: "tma",     label: "İslamabad (OPIS) TMA" },
+      { lat: 38.550, lng: 71.500,  rKm: 55, hM: 7495, type: "terrain", label: "Pamir Dağları" },
+      { lat: 41.258, lng: 69.281,  rKm: 22, hM: 2300, type: "tma",     label: "Taşkent (UTTT) TMA" },
+      { lat: 43.677, lng: -79.625, rKm: 26, hM: 2500, type: "tma",     label: "Toronto (CYYZ) TMA" },
+      { lat: 43.643, lng: -79.387, rKm: 8,  hM: 553,  type: "tower",   label: "CN Tower (553m)" },
+      { lat: 41.974, lng: -87.907, rKm: 28, hM: 2500, type: "tma",     label: "Chicago O'Hare (KORD) TMA" },
+      { lat: 33.942, lng: -118.408,rKm: 28, hM: 2500, type: "tma",     label: "Los Angeles (KLAX) TMA" },
+      { lat: -12.022,lng: -77.114, rKm: 24, hM: 2400, type: "tma",     label: "Lima (SPJC) TMA" },
+      { lat: -16.500,lng: -68.150, rKm: 45, hM: 6438, type: "terrain", label: "And Dağları (Illimani)" },
+      { lat: -33.393,lng: -70.786, rKm: 24, hM: 2500, type: "tma",     label: "Santiago (SCEL) TMA" },
+      { lat: -34.822,lng: -58.536, rKm: 26, hM: 2400, type: "tma",     label: "Buenos Aires (SAEZ) TMA" },
+      { lat: -37.673,lng: 144.843, rKm: 24, hM: 2400, type: "tma",     label: "Melbourne (YMML) TMA" },
+      { lat: -43.595,lng: 170.142, rKm: 32, hM: 3724, type: "terrain", label: "Aoraki / Güney Alpleri" }
+    ];
+
+    let startPt = { ...CORRIDORS.kocaeli_ankara.start };
+    let goalPt  = { ...CORRIDORS.kocaeli_ankara.goal };
+    let customObstacles = [];
+    let visibleObstacles = [];
+    let countryObstacles = []; // Dünya ülkeleri GeoJSON'undan alan-orantılı engeller
+    let demObstacles = [];     // Open-Meteo Copernicus DEM gerçek yükseklik zirveleri
+    const fetchedDemKeys = new Set();
+    let worldGeoJsonLayer = null;
+    let countryFeatures = [];
+    let crossedCountryCodes = new Set();
+    let crossedCountryLabels = [];
+    let cachedCountryLabels = [];
+
+    let clickMode = "pan";
+    let twoClickStep = 0;
+    let hoverLatLng = null;
+
+    let showGrad = true, showPso = true, showHyb = true;
+    const obsLayerEnabled = { terrain: true, nfz: true, tma: true, tower: true };
+    let currentRef = { lat0: 40.3, lng0: 31.4 };
+    let activeObstaclesKm = [], relevantObstaclesKm = [], startKm = [0, 0, 0.5], goalKm = [100, 0, 1.0];
+    const Z_MIN_KM = 0.4, Z_MAX_KM = 3.4;
+
+    let gradLL = [], psoLL = [], hybridLL = [];
+    let gradKmPts = [], psoKmPts = [], hybridKmPts = [];
+    let isFlying = true, uavProgress = 0.0;
+    let chartAlt = null, chartConv = null;
+
+    let projDirty = true;
+    let cachedObsScreen = [];
+    let cachedGradScreen = [], cachedPsoScreen = [], cachedHybScreen = [];
+    let cachedStartScreen = { x: 0, y: 0 }, cachedGoalScreen = { x: 0, y: 0 };
+    let lastStatusText = "";
+
+    function normLng(lng) {
+      return ((((lng + 180) % 360) + 360) % 360) - 180;
+    }
+
+    function haversineKm(lat1, lng1, lat2, lng2) {
+      const R = 6371.0;
+      const toRad = Math.PI / 180;
+      const dLat = (lat2 - lat1) * toRad;
+      const dLng = (lng2 - lng1) * toRad;
+      const a = Math.sin(dLat * 0.5) ** 2 + Math.cos(lat1 * toRad) * Math.cos(lat2 * toRad) * (Math.sin(dLng * 0.5) ** 2);
+      return 2 * R * Math.asin(Math.min(1, Math.sqrt(a)));
+    }
+    function toLocalKm(lat, lng, altM) {
+      const midLatRad = ((lat + currentRef.lat0) * 0.5) * Math.PI / 180;
+      const kx = 111.32 * Math.max(0.2, Math.cos(midLatRad));
+      let dLng = lng - currentRef.lng0;
+      if (dLng > 180) dLng -= 360;
+      if (dLng < -180) dLng += 360;
+      return [dLng * kx, (lat - currentRef.lat0) * 111.32, altM / 1000.0];
+    }
+    function toLatLngAlt(ptKm) {
+      const lat = Math.max(-85, Math.min(85, currentRef.lat0 + ptKm[1] / 111.32));
+      const midLatRad = ((lat + currentRef.lat0) * 0.5) * Math.PI / 180;
+      const kx = 111.32 * Math.max(0.2, Math.cos(midLatRad));
+      return [lat, normLng(currentRef.lng0 + ptKm[0] / kx), ptKm[2] * 1000.0];
+    }
+    function dist3(a, b) { return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]); }
+
+    // Hızlı nokta-poligon içi kontrolü (GeoJSON [lng, lat] halkaları için)
+    function pointInRing(lng, lat, ring) {
+      let inside = false;
+      for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+        const xi = ring[i][0], yi = ring[i][1];
+        const xj = ring[j][0], yj = ring[j][1];
+        if (((yi > lat) !== (yj > lat)) && (lng < (xj - xi) * (lat - yi) / ((yj - yi) || 1e-9) + xi)) {
+          inside = !inside;
+        }
+      }
+      return inside;
+    }
+
+    function getOuterRing(geom) {
+      if (!geom) return null;
+      if (geom.type === "Polygon") return geom.coordinates[0];
+      if (geom.type === "MultiPolygon") {
+        let best = geom.coordinates[0][0];
+        for (let i = 1; i < geom.coordinates.length; i++) {
+          if (geom.coordinates[i][0].length > best.length) best = geom.coordinates[i][0];
+        }
+        return best;
+      }
+      return null;
+    }
+
+    function singleObstacleClearanceKm(pt, o) {
+      const dx = pt[0] - o.x, dy = pt[1] - o.y;
+      const dxy = Math.hypot(dx, dy) - o.r;
+      return pt[2] > o.h ? Math.hypot(Math.max(dxy, 0), pt[2] - o.h) : dxy;
+    }
+
+    function obstacleClearanceKm(pt, obsList) {
+      let minC = 1e6;
+      for (let i = 0; i < obsList.length; i++) {
+        const dObs = singleObstacleClearanceKm(pt, obsList[i]);
+        if (dObs < minC) minC = dObs;
+      }
+      return minC;
+    }
+
+    function endpointOverlapWeight(pt, o, marginKm) {
+      if (!o.nearStart && !o.nearGoal) return 1.0;
+      const safeSpan = Math.max(10.0, o.r + marginKm);
+      let w = 1.0;
+      if (o.nearStart) {
+        const ds = Math.hypot(pt[0] - startKm[0], pt[1] - startKm[1]);
+        w = Math.min(w, Math.max(0.05, ds / safeSpan));
+      }
+      if (o.nearGoal) {
+        const dg = Math.hypot(pt[0] - goalKm[0], pt[1] - goalKm[1]);
+        w = Math.min(w, Math.max(0.05, dg / safeSpan));
+      }
+      return w;
+    }
+
+    function obstacleRepulsionGradKm(pt, marginKm, obsList) {
+      let gx0 = 0, gx1 = 0, gx2 = 0;
+      const k = 1.5;
+      for (let i = 0; i < obsList.length; i++) {
+        const o = obsList[i];
+        const dx = pt[0] - o.x, dy = pt[1] - o.y;
+        const rxy = Math.hypot(dx, dy) + 1e-6, dxy = rxy - o.r;
+        if (dxy > marginKm + 8.0) continue;
+        let dObs, nx, ny, nz;
+        if (pt[2] > o.h) {
+          const dz = pt[2] - o.h, m = Math.max(dxy, 0);
+          dObs = Math.hypot(m, dz) + 1e-6;
+          nx = m > 0 ? (m / dObs) * (dx / rxy) : 0;
+          ny = m > 0 ? (m / dObs) * (dy / rxy) : 0;
+          nz = dz / dObs;
+        } else {
+          dObs = dxy; nx = dx / rxy; ny = dy / rxy; nz = 0;
+        }
+        const viol = marginKm - dObs;
+        if (viol > -8.0) {
+          const wEnd = endpointOverlapWeight(pt, o, marginKm);
+          const sig = 1 / (1 + Math.exp(-k * viol));
+          const sp = Math.log(1 + Math.exp(Math.min(k * viol, 30))) / k;
+          const mag = 2 * sp * sig * wEnd;
+          gx0 -= mag * nx; gx1 -= mag * ny; gx2 -= mag * nz;
+        }
+      }
+      return [gx0, gx1, gx2];
+    }
+
+    function samplePolyline(wps, nSamples) {
+      const cum = [0];
+      for (let i = 0; i < wps.length - 1; i++) cum.push(cum[i] + dist3(wps[i], wps[i + 1]));
+      const total = cum[cum.length - 1] || 1, pts = [];
+      for (let k = 0; k < nSamples; k++) {
+        const s = (k / (nSamples - 1)) * total;
+        let seg = 0;
+        while (seg < cum.length - 2 && cum[seg + 1] < s) seg++;
+        const t = (s - cum[seg]) / (cum[seg + 1] - cum[seg] || 1);
+        pts.push([wps[seg][0] + t * (wps[seg + 1][0] - wps[seg][0]), wps[seg][1] + t * (wps[seg + 1][1] - wps[seg][1]), wps[seg][2] + t * (wps[seg + 1][2] - wps[seg][2])]);
+      }
+      return pts;
+    }
+
+    function psoCost(flat, nWp, marginKm, nCheckSamples) {
+      const wps = [startKm];
+      for (let i = 0; i < nWp; i++) wps.push([flat[i * 3], flat[i * 3 + 1], flat[i * 3 + 2]]);
+      wps.push(goalKm);
+      let len = 0, angPen = 0;
+      const diffs = [];
+      for (let i = 0; i < wps.length - 1; i++) {
+        const d0 = wps[i + 1][0] - wps[i][0], d1 = wps[i + 1][1] - wps[i][1], d2 = wps[i + 1][2] - wps[i][2];
+        const l = Math.hypot(d0, d1, d2); len += l; diffs.push({ d0, d1, d2, l });
+      }
+      for (let i = 0; i < diffs.length - 1; i++) {
+        if (diffs[i].l > 1e-4 && diffs[i + 1].l > 1e-4) {
+          const dot = diffs[i].d0 * diffs[i + 1].d0 + diffs[i].d1 * diffs[i + 1].d1 + diffs[i].d2 * diffs[i + 1].d2;
+          const ang = Math.acos(Math.max(-1, Math.min(1, dot / (diffs[i].l * diffs[i + 1].l))));
+          if (ang > 0.42) angPen += (ang - 0.42) * (ang - 0.42);
+        }
+      }
+      let obsPen = 0;
+      const samples = samplePolyline(wps, nCheckSamples);
+      for (let i = 0; i < samples.length; i++) {
+        const pt = samples[i];
+        for (let j = 0; j < relevantObstaclesKm.length; j++) {
+          const o = relevantObstaclesKm[j];
+          const lim = o.r + marginKm;
+          if (Math.abs(pt[0] - o.x) > lim || Math.abs(pt[1] - o.y) > lim) continue;
+          const c = singleObstacleClearanceKm(pt, o);
+          if (c < marginKm) {
+            const wEnd = endpointOverlapWeight(pt, o, marginKm);
+            const pen = (marginKm - c) * (marginKm - c) * 35 + (c < 0 ? (-c) * 140 : 0);
+            obsPen += pen * wEnd;
+          }
+        }
+      }
+      const angW = Math.max(95, len * 0.45);
+      return len + angW * angPen + obsPen;
+    }
+
+    function clampWaypointsToCorridor(flat, nWp, ux, uy, nx, ny, dxy, spread) {
+      for (let w = 0; w < nWp; w++) {
+        const rx = flat[w * 3] - startKm[0];
+        const ry = flat[w * 3 + 1] - startKm[1];
+        let s = rx * ux + ry * uy;
+        let dPerp = rx * nx + ry * ny;
+        const sMin = ((w + 0.35) / (nWp + 1)) * dxy;
+        const sMax = ((w + 1.65) / (nWp + 1)) * dxy;
+        if (s < sMin) s = sMin;
+        else if (s > sMax) s = sMax;
+        if (dPerp < -spread) dPerp = -spread;
+        else if (dPerp > spread) dPerp = spread;
+        flat[w * 3] = startKm[0] + s * ux + dPerp * nx;
+        flat[w * 3 + 1] = startKm[1] + s * uy + dPerp * ny;
+      }
+    }
+
+    function mulberry32(seed) {
+      let a = (seed >>> 0) || 1;
+      return function() {
+        a |= 0; a = (a + 0x6D2B79F5) | 0;
+        let t = Math.imul(a ^ (a >>> 15), 1 | a);
+        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      };
+    }
+
+    function runPSO(nWp, nParticles, nIters, marginKm, opts = {}) {
+      const randMode = opts.randMode || "seed";
+      const seedVal = Number.isFinite(opts.seed) ? opts.seed : 42;
+      const c1 = Number.isFinite(opts.c1) ? opts.c1 : 1.65;
+      const c2 = Number.isFinite(opts.c2) ? opts.c2 : 1.65;
+      const dirBias = opts.dirBias || "auto";
+      const rng = randMode === "zero" ? (() => 0.5) : (randMode === "free" ? Math.random : mulberry32(seedVal));
+
+      const routeDist = Math.max(20, dist3(startKm, goalKm));
+      const dx = goalKm[0] - startKm[0], dy = goalKm[1] - startKm[1];
+      const dxy = Math.hypot(dx, dy) || 1;
+      const ux = dx / dxy, uy = dy / dxy;
+      const nx = -dy / dxy, ny = dx / dxy;
+      const spread = Math.min(routeDist * 0.24, Math.max(35, routeDist * 0.18));
+      const maxVelXY = Math.max(8, routeDist * 0.045);
+      const nCheckSamples = Math.max(60, Math.min(150, Math.ceil(routeDist / 18)));
+      const dim = nWp * 3, pos = [], vel = [];
+      for (let i = 0; i < nParticles; i++) {
+        const p = [], v = [];
+        let sign = (i % 2 === 0 ? 1 : -1);
+        if (dirBias === "left") sign = 1;
+        else if (dirBias === "right") sign = -1;
+        const detFrac = (i / Math.max(1, nParticles - 1)) - 0.5;
+        const arcBias = i === 0 ? 0 : (i <= 10
+          ? sign * (0.18 + 0.18 * Math.ceil(i / 2)) * spread
+          : (randMode === "zero" ? sign * (0.2 + Math.abs(detFrac)) * spread : (dirBias === "auto" ? (rng() - 0.5) * 1.05 * spread : sign * rng() * spread)));
+        const latJitter = i === 0 ? 0 : (i <= 10 ? spread * 0.02 : spread * 0.06);
+        const lonJitter = i === 0 ? 0 : (dxy / (nWp + 1)) * 0.18;
+        for (let w = 0; w < nWp; w++) {
+          const t = (w + 1) / (nWp + 1);
+          const env = Math.sin(Math.PI * t);
+          const dl = (rng() - 0.5) * lonJitter;
+          const dn = arcBias * env + (rng() - 0.5) * latJitter;
+          p.push(
+            startKm[0] + t * dx + ux * dl + nx * dn,
+            startKm[1] + t * dy + uy * dl + ny * dn,
+            Math.max(Z_MIN_KM, Math.min(Z_MAX_KM, startKm[2] + t * (goalKm[2] - startKm[2]) + (i === 0 ? 0 : (rng() - 0.5) * 0.8)))
+          );
+          v.push((rng() - 0.5) * maxVelXY * 0.25, (rng() - 0.5) * maxVelXY * 0.25, (rng() - 0.5) * 0.25);
+        }
+        clampWaypointsToCorridor(p, nWp, ux, uy, nx, ny, dxy, spread);
+        pos.push(p); vel.push(v);
+      }
+      const pbest = pos.map(p => [...p]), pbestVal = pos.map(p => psoCost(p, nWp, marginKm, nCheckSamples));
+      let gIdx = 0;
+      for (let i = 1; i < nParticles; i++) if (pbestVal[i] < pbestVal[gIdx]) gIdx = i;
+      let gbest = [...pbest[gIdx]], gbestVal = pbestVal[gIdx];
+      const hist = [gbestVal];
+      for (let it = 0; it < nIters; it++) {
+        const w = 0.85 - 0.45 * (it / Math.max(1, nIters - 1));
+        for (let i = 0; i < nParticles; i++) {
+          for (let d = 0; d < dim; d++) {
+            vel[i][d] = w * vel[i][d] + c1 * rng() * (pbest[i][d] - pos[i][d]) + c2 * rng() * (gbest[d] - pos[i][d]);
+            const maxV = (d % 3 === 2) ? 0.35 : maxVelXY;
+            if (vel[i][d] > maxV) vel[i][d] = maxV;
+            else if (vel[i][d] < -maxV) vel[i][d] = -maxV;
+            pos[i][d] += vel[i][d];
+            if (d % 3 === 2) {
+              if (pos[i][d] < Z_MIN_KM) pos[i][d] = Z_MIN_KM;
+              else if (pos[i][d] > Z_MAX_KM) pos[i][d] = Z_MAX_KM;
+            }
+          }
+          clampWaypointsToCorridor(pos[i], nWp, ux, uy, nx, ny, dxy, spread);
+          const val = psoCost(pos[i], nWp, marginKm, nCheckSamples);
+          if (val < pbestVal[i]) { pbestVal[i] = val; pbest[i] = [...pos[i]]; if (val < gbestVal) { gbestVal = val; gbest = [...pos[i]]; } }
+        }
+        hist.push(gbestVal);
+      }
+      const wps = [startKm];
+      for (let i = 0; i < nWp; i++) wps.push([gbest[i * 3], gbest[i * 3 + 1], gbest[i * 3 + 2]]);
+      wps.push(goalKm);
+      return { wps, hist };
+    }
+
+    function evalCubicBSpline(Q, nEval) {
+      const Qext = [Q[0], Q[0], ...Q, Q[Q.length - 1], Q[Q.length - 1]], nSeg = Qext.length - 3, pts = [];
+      for (let k = 0; k < nEval; k++) {
+        const u = (k / (nEval - 1)) * nSeg, seg = Math.min(nSeg - 1, Math.floor(u)), t = u - seg, t2 = t * t, t3 = t2 * t;
+        const b0 = ((1 - t) ** 3) / 6, b1 = (3 * t3 - 6 * t2 + 4) / 6, b2 = (-3 * t3 + 3 * t2 + 3 * t + 1) / 6, b3 = t3 / 6;
+        const p0 = Qext[seg], p1 = Qext[seg + 1], p2 = Qext[seg + 2], p3 = Qext[seg + 3];
+        pts.push([b0 * p0[0] + b1 * p1[0] + b2 * p2[0] + b3 * p3[0], b0 * p0[1] + b1 * p1[1] + b2 * p2[1] + b3 * p3[1], b0 * p0[2] + b1 * p1[2] + b2 * p2[2] + b3 * p3[2]]);
+      }
+      return pts;
+    }
+
+    function runGradientBSpline(initCtrl, smoothW, marginKm, obsW, nIters) {
+      const M = initCtrl.length, Q = initCtrl.map(p => [...p]), vel = Array.from({ length: M }, () => [0, 0, 0]), hist = [];
+      const routeDist = Math.max(20, dist3(initCtrl[0], initCtrl[M - 1]));
+      const obsScale = Math.min(2.5, Math.max(1.0, (routeDist / M) / 18));
+      const maxObsStep = Math.max(3.5, (routeDist / M) * 0.35);
+      const nEvalPts = Math.max(110, Math.min(200, Math.ceil(routeDist / 20)));
+      const alpha = 0.08, beta = 0.65, sw = smoothW * 0.25;
+      for (let it = 0; it < nIters; it++) {
+        for (let i = 1; i < M - 1; i++) {
+          const gLen0 = 2 * Q[i][0] - Q[i - 1][0] - Q[i + 1][0];
+          const gLen1 = 2 * Q[i][1] - Q[i - 1][1] - Q[i + 1][1];
+          const gLen2 = 2 * Q[i][2] - Q[i - 1][2] - Q[i + 1][2];
+          let gs0 = gLen0, gs1 = gLen1, gs2 = gLen2;
+          if (i >= 2 && i <= M - 3) {
+            gs0 = Q[i - 2][0] - 4 * Q[i - 1][0] + 6 * Q[i][0] - 4 * Q[i + 1][0] + Q[i + 2][0];
+            gs1 = Q[i - 2][1] - 4 * Q[i - 1][1] + 6 * Q[i][1] - 4 * Q[i + 1][1] + Q[i + 2][1];
+            gs2 = Q[i - 2][2] - 4 * Q[i - 1][2] + 6 * Q[i][2] - 4 * Q[i + 1][2] + Q[i + 2][2];
+          }
+          const gC = obstacleRepulsionGradKm(Q[i], marginKm + 1.5, relevantObstaclesKm);
+          const gL = obstacleRepulsionGradKm([(Q[i - 1][0] + Q[i][0]) * 0.5, (Q[i - 1][1] + Q[i][1]) * 0.5, (Q[i - 1][2] + Q[i][2]) * 0.5], marginKm + 1.5, relevantObstaclesKm);
+          const gR = obstacleRepulsionGradKm([(Q[i][0] + Q[i + 1][0]) * 0.5, (Q[i][1] + Q[i + 1][1]) * 0.5, (Q[i][2] + Q[i + 1][2]) * 0.5], marginKm + 1.5, relevantObstaclesKm);
+          const gObs = [gC[0] + 0.5 * (gL[0] + gR[0]), gC[1] + 0.5 * (gL[1] + gR[1]), gC[2] + 0.5 * (gL[2] + gR[2])];
+          const ox = Math.max(-maxObsStep, Math.min(maxObsStep, obsW * obsScale * gObs[0]));
+          const oy = Math.max(-maxObsStep, Math.min(maxObsStep, obsW * obsScale * gObs[1]));
+          const oz = Math.max(-0.3, Math.min(0.3, obsW * gObs[2]));
+          vel[i][0] = beta * vel[i][0] - alpha * (0.65 * gLen0 + sw * gs0 + ox);
+          vel[i][1] = beta * vel[i][1] - alpha * (0.65 * gLen1 + sw * gs1 + oy);
+          vel[i][2] = beta * vel[i][2] - alpha * (0.65 * gLen2 + sw * gs2 + oz);
+          Q[i][0] += vel[i][0]; Q[i][1] += vel[i][1]; Q[i][2] += vel[i][2];
+          if (Q[i][2] < Z_MIN_KM) Q[i][2] = Z_MIN_KM;
+          else if (Q[i][2] > Z_MAX_KM) Q[i][2] = Z_MAX_KM;
+        }
+        if (it % 4 === 0 || it === nIters - 1) {
+          const pts = evalCubicBSpline(Q, 70);
+          let len = 0, obsC = 0, smoothC = 0;
+          for (let k = 0; k < pts.length - 1; k++) len += dist3(pts[k], pts[k + 1]);
+          for (let k = 1; k < pts.length - 1; k++) {
+            const ax = pts[k + 1][0] - 2 * pts[k][0] + pts[k - 1][0], ay = pts[k + 1][1] - 2 * pts[k][1] + pts[k - 1][1];
+            smoothC += (ax * ax + ay * ay) * 15;
+            const c = obstacleClearanceKm(pts[k], relevantObstaclesKm);
+            if (c < marginKm) obsC += (marginKm - c) * (marginKm - c) * 30;
+          }
+          hist.push(len + smoothW * smoothC + obsC);
+        }
+      }
+      return { pts: evalCubicBSpline(Q, nEvalPts), hist };
+    }
+
+    function computeMetricsKm(pts) {
+      let len = 0, minC = 1e6, maxCurv = 0, maxSlopeDeg = 0;
+      const llPts = pts.map(p => toLatLngAlt(p));
+      for (let i = 0; i < llPts.length - 1; i++) {
+        const dH = haversineKm(llPts[i][0], llPts[i][1], llPts[i + 1][0], llPts[i + 1][1]);
+        const dZ = (llPts[i + 1][2] - llPts[i][2]) / 1000.0;
+        len += Math.hypot(dH, dZ);
+        if (dH > 0.05) {
+          const slope = Math.atan2(Math.abs(dZ), dH) * 180 / Math.PI;
+          if (slope > maxSlopeDeg) maxSlopeDeg = slope;
+        }
+      }
+      for (const p of pts) { const c = obstacleClearanceKm(p, relevantObstaclesKm); if (c < minC) minC = c; }
+      const unif = samplePolyline(pts, 120);
+      for (let i = 1; i < unif.length - 1; i++) {
+        const v1 = [unif[i][0] - unif[i - 1][0], unif[i][1] - unif[i - 1][1]];
+        const v2 = [unif[i + 1][0] - unif[i][0], unif[i + 1][1] - unif[i][1]];
+        const l1 = Math.hypot(v1[0], v1[1]), l2 = Math.hypot(v2[0], v2[1]);
+        if (l1 > 1e-4 && l2 > 1e-4) {
+          const ds = 0.5 * (l1 + l2);
+          const k = Math.abs(v1[0] * v2[1] - v1[1] * v2[0]) / (l1 * l2 * ds + 1e-6);
+          if (k > maxCurv) maxCurv = k;
+        }
+      }
+      return { len, minC, maxCurv, maxSlopeDeg };
+    }
+
+    // --- LEAFLET HARİTA KURULUMU ---
+    const map = L.map("map", { zoomControl: false, minZoom: 2, worldCopyJump: true }).setView([39.0, 35.2], 6);
+    L.control.zoom({ position: "bottomleft" }).addTo(map);
+
+    const esriSat = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", { attribution: "Esri World Imagery", maxZoom: 17 });
+    const imageryLayer = L.layerGroup([esriSat]);
+
+    const darkBase = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}", { attribution: "Esri Dark Canvas", maxZoom: 16 });
+    const darkRef  = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}", { maxZoom: 16 });
+    const darkLayer = L.layerGroup([darkBase, darkRef]);
+
+    const topoLayer = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}", { attribution: "Esri Topo", maxZoom: 17 });
+    const streetLayer = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}", { attribution: "Esri Street", maxZoom: 17 });
+    const natgeoLayer = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/NatGeo_World_Map/MapServer/tile/{z}/{y}/{x}", { attribution: "Esri NatGeo", maxZoom: 16 });
+    const physicalLayer = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Physical_Map/MapServer/tile/{z}/{y}/{x}", { attribution: "Esri Physical", maxZoom: 8 });
+
+    const lightBase = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}", { attribution: "Esri Light Canvas", maxZoom: 16 });
+    const lightRef  = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}", { maxZoom: 16 });
+    const lightLayer = L.layerGroup([lightBase, lightRef]);
+
+    const oceanBase = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/Ocean/World_Ocean_Base/MapServer/tile/{z}/{y}/{x}", { attribution: "Esri Ocean", maxZoom: 16 });
+    const oceanRef  = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/Ocean/World_Ocean_Reference/MapServer/tile/{z}/{y}/{x}", { maxZoom: 16 });
+    const oceanLayer = L.layerGroup([oceanBase, oceanRef]);
+
+    const TILE_LAYERS = {
+      imagery: imageryLayer,
+      dark: darkLayer,
+      topo: topoLayer,
+      street: streetLayer,
+      natgeo: natgeoLayer,
+      physical: physicalLayer,
+      light: lightLayer,
+      ocean: oceanLayer
+    };
+
+    let activeTileLayer = imageryLayer;
+    activeTileLayer.addTo(map);
+
+    // Dünya ülkeleri GeoJSON yükleyicisi: her ülke için gerçek poligon içinde deterministik engeller üretir & rotanın geçtiği ülkeleri vurgular
+    const ISO_TO_FIR = {
+      TR: "LTAA / LTBB · TÜRKİYE FIR", GR: "LGGG · ATİNA FIR", BG: "LBSR · SOFYA FIR",
+      RS: "LYBA · BELGRAD FIR", MK: "LWSS · ÜSKÜP FIR", RO: "LRBB · BÜKREŞ FIR",
+      AL: "LAAA · TİRAN FIR", CY: "LCCC · LEFKOŞA FIR", GE: "UGGG · TİFLİS FIR",
+      AZ: "UBBA · BAKÜ FIR", AM: "UDDD · ERİVAN FIR", IR: "OIIX · TAHRAN FIR",
+      IQ: "ORBB · BAĞDAT FIR", SY: "OSTT · ŞAM FIR", JO: "OJAC · AMMAN FIR",
+      EG: "HECC · KAHİRE FIR", SA: "OEJD · CİDDE FIR", AE: "OMAE · EMİRLİKLER FIR",
+      IT: "LIRR · ROMA FIR", DE: "EDMM / EDGG · ALMANYA FIR", FR: "LFFF · PARİS FIR",
+      GB: "EGTT · LONDRA FIR", ES: "LECM · MADRİD FIR", AT: "LOVV · VİYANA FIR",
+      CH: "LSAS · İSVİÇRE FIR", NL: "EHAA · AMSTERDAM FIR", PL: "EPWW · VARŞOVA FIR",
+      SE: "ESAA · İSVEÇ FIR", NO: "ENOR · NORVEÇ FIR", RU: "UUWV · MOSKOVA FIR",
+      UA: "UKBV · KİEV FIR", KZ: "UACC · ASTANA FIR", CN: "ZBPE · PEKİN FIR",
+      JP: "RJJJ · FUKUOKA FIR", KR: "RKRR · İNCHEON FIR", IN: "VIDF · DELHİ FIR",
+      US: "KZNY / KZLA · ABD FIR", CA: "CZYZ · TORONTO FIR", BR: "SBBS · BREZİLYA FIR",
+      AU: "YMMM · MELBOURNE FIR"
+    };
+
+    function loadWorldCountriesObstacles() {
+      fetch("https://raw.githubusercontent.com/datasets/geo-countries/master/data/countries.geojson")
+        .then(r => r.json())
+        .then(geo => {
+          if (!geo || !Array.isArray(geo.features)) return;
+          const generated = [];
+          const types = ["terrain", "nfz", "tma", "tower"];
+          const labels = ["Bölgesel Yüksek Arazi", "Hava Sahası Yasak Bölge", "Ulusal Terminal TMA", "Yüksek İletişim Kulesi"];
+
+          countryFeatures = [];
+          geo.features.forEach(f => {
+            const ring = getOuterRing(f.geometry);
+            if (!ring || ring.length < 4) return;
+            const props = f.properties || {};
+            const iso = (props["ISO3166-1-Alpha-2"] || props.ISO_A2 || props.ADMIN || props.name || "XX").toUpperCase();
+            const rawName = props.name || props.ADMIN || iso;
+            const firName = ISO_TO_FIR[iso] || `${iso} · ${rawName.toUpperCase()} FIR`;
+            let minLat = 90, maxLat = -90, minLng = 180, maxLng = -180;
+            for (let i = 0; i < ring.length; i++) {
+              const lng = ring[i][0], lat = ring[i][1];
+              if (lat < minLat) minLat = lat; if (lat > maxLat) maxLat = lat;
+              if (lng < minLng) minLng = lng; if (lng > maxLng) maxLng = lng;
+            }
+            const spanLat = maxLat - minLat, spanLng = maxLng - minLng;
+            if (spanLat < 0.15 && spanLng < 0.15) return;
+
+            let fastRing = ring;
+            if (ring.length > 90) {
+              const step = Math.ceil(ring.length / 90);
+              fastRing = [];
+              for (let r = 0; r < ring.length; r += step) fastRing.push(ring[r]);
+            }
+            countryFeatures.push({ iso, cname: firName, ring: fastRing, minLat, maxLat, minLng, maxLng, centerLat: (minLat + maxLat) * 0.5, centerLng: (minLng + maxLng) * 0.5 });
+
+            let existing = 0;
+            for (let b = 0; b < BASE_OBSTACLES.length; b++) {
+              const ob = BASE_OBSTACLES[b];
+              if (ob.lng >= minLng && ob.lng <= maxLng && ob.lat >= minLat && ob.lat <= maxLat && pointInRing(ob.lng, ob.lat, ring)) {
+                existing++;
+              }
+            }
+            const targetObs = Math.min(24, Math.max(4, Math.round(Math.sqrt(spanLat * spanLng) * 1.8)));
+            if (existing >= targetObs) return;
+
+            let seed = 0;
+            for (let k = 0; k < rawName.length; k++) seed = (seed * 31 + rawName.charCodeAt(k)) & 0xffff;
+
+            const localAdded = [];
+            let added = 0, tries = 0;
+            while (added < (targetObs - existing) && tries < targetObs * 8) {
+              tries++;
+              seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+              const u = (seed % 1000) / 1000;
+              seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+              const v = (seed % 1000) / 1000;
+              const candLng = minLng + (0.08 + 0.84 * u) * spanLng;
+              const candLat = minLat + (0.08 + 0.84 * v) * spanLat;
+              if (pointInRing(candLng, candLat, ring)) {
+                let tooClose = false;
+                for (let q = 0; q < localAdded.length; q++) {
+                  if (haversineKm(candLat, candLng, localAdded[q].lat, localAdded[q].lng) < 28) { tooClose = true; break; }
+                }
+                if (tooClose) continue;
+                const tIdx = (added + existing) % 4;
+                const t = types[tIdx];
+                const rKm = t === "tower" ? 8 : Math.min(26, Math.max(12, Math.round(Math.hypot(spanLat, spanLng) * 3.5)));
+                const hM = t === "tower" ? 310 : (t === "terrain" ? 2950 : 2400);
+                const item = { lat: candLat, lng: candLng, rKm, hM, type: t, label: labels[tIdx], iso };
+                generated.push(item);
+                localAdded.push(item);
+                added++;
+              }
+            }
+          });
+
+          countryObstacles = generated;
+          worldGeoJsonLayer = L.geoJSON(geo, {
+            interactive: false,
+            smoothFactor: 1.6,
+            style: feature => {
+              const iso = ((feature.properties && (feature.properties["ISO3166-1-Alpha-2"] || feature.properties.ISO_A2)) || "").toUpperCase();
+              const isCrossed = crossedCountryCodes.has(iso);
+              return {
+                color: isCrossed ? "#38bdf8" : "rgba(226, 232, 240, 0.55)",
+                opacity: isCrossed ? 0.95 : 0.75,
+                weight: isCrossed ? 2.5 : 1.2,
+                dashArray: null,
+                fillColor: isCrossed ? "#0284c7" : "#0f172a",
+                fillOpacity: isCrossed ? 0.12 : 0.03
+              };
+            }
+          }).addTo(map);
+
+          runMission(false);
+        })
+        .catch(() => {});
+    }
+
+    function updateCrossedCountriesHighlight() {
+      if (!worldGeoJsonLayer) return;
+      worldGeoJsonLayer.setStyle(worldGeoJsonLayer.options.style);
+    }
+
+    // Sürüklenebilir şeffaf Kalkış & Hedef tutamaçları
+    const dragPinIcon = L.divIcon({ className: "uav-pin-drag", iconSize: [28, 28], iconAnchor: [14, 14] });
+    const startMarker = L.marker([startPt.lat, startPt.lng], { draggable: true, icon: dragPinIcon, zIndexOffset: 500 }).addTo(map);
+    const goalMarker  = L.marker([goalPt.lat, goalPt.lng],   { draggable: true, icon: dragPinIcon, zIndexOffset: 500 }).addTo(map);
+
+    startMarker.on("drag", e => {
+      const ll = e.target.getLatLng();
+      startPt.lat = ll.lat; startPt.lng = normLng(ll.lng);
+      startPt.name = `${startPt.lat.toFixed(2)}°, ${startPt.lng.toFixed(2)}°`;
+      document.getElementById("selRoute").value = "custom";
+      projDirty = true;
+    });
+    startMarker.on("dragend", () => runMission(false));
+
+    goalMarker.on("drag", e => {
+      const ll = e.target.getLatLng();
+      goalPt.lat = ll.lat; goalPt.lng = normLng(ll.lng);
+      goalPt.name = `${goalPt.lat.toFixed(2)}°, ${goalPt.lng.toFixed(2)}°`;
+      document.getElementById("selRoute").value = "custom";
+      projDirty = true;
+    });
+    goalMarker.on("dragend", () => runMission(false));
+
+    map.on("move zoom viewreset resize", () => { projDirty = true; });
+
+    function latLonToScreen(lat, lng) {
+      const pt = map.latLngToContainerPoint([lat, lng]);
+      return { x: pt.x, y: pt.y };
+    }
+
+    function rebuildScreenCache(w, h) {
+      const allObs = visibleObstacles.length ? visibleObstacles : [...BASE_OBSTACLES, ...customObstacles];
+      cachedObsScreen = [];
+      for (let i = 0; i < allObs.length; i++) {
+        const o = allObs[i];
+        const sc = latLonToScreen(o.lat, o.lng);
+        if (sc.x < -120 || sc.x > w + 120 || sc.y < -120 || sc.y > h + 120) continue;
+        const edge = latLonToScreen(o.lat, o.lng + (o.rKm / (111.32 * Math.max(0.2, Math.cos(o.lat * Math.PI / 180)))));
+        const rPx = Math.max(6, Math.abs(edge.x - sc.x));
+        cachedObsScreen.push({ x: sc.x, y: sc.y, rPx, type: o.type, label: o.label, idx: i });
+      }
+      cachedGradScreen  = gradLL.map(p => latLonToScreen(p[0], p[1]));
+      cachedPsoScreen   = psoLL.map(p => latLonToScreen(p[0], p[1]));
+      cachedHybScreen   = hybridLL.map(p => latLonToScreen(p[0], p[1]));
+      cachedStartScreen = latLonToScreen(startPt.lat, startPt.lng);
+      cachedGoalScreen  = latLonToScreen(goalPt.lat, goalPt.lng);
+      cachedCountryLabels = crossedCountryLabels.map(c => ({ name: c.name, sc: latLonToScreen(c.lat, c.lng) }));
+      projDirty = false;
+    }
+
+    function drawCachedPath(ctx, ptsSc, color, width, dashed) {
+      if (!ptsSc || ptsSc.length < 2) return;
+      ctx.save();
+      ctx.strokeStyle = color; ctx.lineWidth = width;
+      ctx.lineCap = "round"; ctx.lineJoin = "round";
+      if (dashed) ctx.setLineDash([7, 5]);
+      ctx.beginPath();
+      ctx.moveTo(ptsSc[0].x, ptsSc[0].y);
+      for (let i = 1; i < ptsSc.length; i++) ctx.lineTo(ptsSc[i].x, ptsSc[i].y);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    function renderAirspaceCanvas(nowMs) {
+      const canvas = document.getElementById("airspaceCanvas");
+      if (!canvas) return;
+      if (canvas.width !== window.innerWidth || canvas.height !== window.innerHeight) {
+        canvas.width = window.innerWidth; canvas.height = window.innerHeight;
+        projDirty = true;
+      }
+      const ctx = canvas.getContext("2d"), w = canvas.width, h = canvas.height;
+      if (projDirty) rebuildScreenCache(w, h);
+
+      ctx.clearRect(0, 0, w, h);
+
+      const sweepAngle = ((nowMs || 0) * 0.0022) % (Math.PI * 2);
+      const zoom = map.getZoom();
+
+      // Tek path ile hafif rüzgar vektör ağı
+      ctx.strokeStyle = "rgba(56, 189, 248, 0.11)";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      for (let gx = 370; gx < w - 60; gx += 130) {
+        for (let gy = 100; gy < h - 80; gy += 110) {
+          const ang = 0.25 * Math.sin(gx * 0.01 + (nowMs || 0) * 0.0005) + 0.15 * Math.cos(gy * 0.01);
+          ctx.moveTo(gx, gy);
+          ctx.lineTo(gx + Math.cos(ang) * 14, gy + Math.sin(ang) * 14);
+        }
+      }
+      ctx.stroke();
+
+      // Geçilen Ülke Etiketleri
+      if (zoom >= 4 && cachedCountryLabels.length) {
+        ctx.font = "bold 10px Plus Jakarta Sans, sans-serif";
+        for (let i = 0; i < cachedCountryLabels.length; i++) {
+          const cl = cachedCountryLabels[i];
+          const tw = ctx.measureText(cl.name).width + 14;
+          ctx.fillStyle = "rgba(15, 23, 42, 0.85)";
+          ctx.fillRect(cl.sc.x - tw * 0.5, cl.sc.y - 10, tw, 18);
+          ctx.strokeStyle = "rgba(147, 197, 253, 0.75)";
+          ctx.lineWidth = 1;
+          ctx.strokeRect(cl.sc.x - tw * 0.5, cl.sc.y - 10, tw, 18);
+          ctx.fillStyle = "#dbeafe";
+          ctx.fillText(cl.name, cl.sc.x - tw * 0.5 + 7, cl.sc.y + 3);
+        }
+      }
+
+      // Çakışmasız etiket kutuları
+      const labelBoxes = [];
+      for (let i = 0; i < cachedCountryLabels.length; i++) {
+        const cl = cachedCountryLabels[i];
+        labelBoxes.push({ x1: cl.sc.x - 75, y1: cl.sc.y - 12, x2: cl.sc.x + 75, y2: cl.sc.y + 10 });
+      }
+      const tryLabel = (txt, lx, ly, color, font) => {
+        ctx.font = font;
+        const lw = ctx.measureText(txt).width + 6;
+        const bx1 = lx - 3, by1 = ly - 10, bx2 = lx + lw, by2 = ly + 3;
+        for (let b = 0; b < labelBoxes.length; b++) {
+          const box = labelBoxes[b];
+          if (bx1 < box.x2 && bx2 > box.x1 && by1 < box.y2 && by2 > box.y1) return;
+        }
+        labelBoxes.push({ x1: bx1, y1: by1, x2: bx2, y2: by2 });
+        ctx.lineWidth = 2.6; ctx.strokeStyle = "rgba(2, 6, 23, 0.85)";
+        ctx.strokeText(txt, lx, ly);
+        ctx.fillStyle = color;
+        ctx.fillText(txt, lx, ly);
+      };
+
+      // Önbellekten Engeller
+      for (let i = 0; i < cachedObsScreen.length; i++) {
+        const o = cachedObsScreen[i];
+        if (o.type === "terrain") {
+          const g = ctx.createRadialGradient(o.x, o.y, 2, o.x, o.y, o.rPx);
+          g.addColorStop(0, "rgba(245, 158, 11, 0.50)");
+          g.addColorStop(1, "rgba(245, 158, 11, 0.06)");
+          ctx.fillStyle = g;
+          ctx.strokeStyle = "rgba(251, 191, 36, 0.85)";
+          ctx.lineWidth = 1.3;
+          ctx.beginPath(); ctx.arc(o.x, o.y, o.rPx, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+          if (zoom >= 5) tryLabel(o.label, o.x - o.rPx * 0.5, o.y - o.rPx - 4, "#fef3c7", "600 9.5px Plus Jakarta Sans, sans-serif");
+        } else if (o.type === "nfz" || o.type === "custom") {
+          const g = ctx.createRadialGradient(o.x, o.y, 2, o.x, o.y, o.rPx);
+          g.addColorStop(0, "rgba(244, 63, 94, 0.42)");
+          g.addColorStop(1, "rgba(244, 63, 94, 0.07)");
+          ctx.fillStyle = g;
+          ctx.strokeStyle = "#f43f5e";
+          ctx.lineWidth = 1.5;
+          ctx.beginPath(); ctx.arc(o.x, o.y, o.rPx, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+          ctx.fillStyle = "rgba(244, 63, 94, 0.24)";
+          ctx.beginPath(); ctx.moveTo(o.x, o.y);
+          ctx.arc(o.x, o.y, o.rPx, sweepAngle + o.idx, sweepAngle + o.idx + 0.48);
+          ctx.closePath(); ctx.fill();
+          if (zoom >= 5) tryLabel(o.label, o.x - o.rPx * 0.55, o.y + o.rPx + 11, "#ffe4e6", "600 9px JetBrains Mono, monospace");
+        } else if (o.type === "tower") {
+          ctx.fillStyle = "rgba(249, 115, 22, 0.25)";
+          ctx.strokeStyle = "#fb923c";
+          ctx.lineWidth = 1.4;
+          ctx.beginPath(); ctx.arc(o.x, o.y, Math.max(7, Math.min(12, o.rPx)), 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+          ctx.fillStyle = "#fdba74";
+          ctx.beginPath();
+          ctx.moveTo(o.x, o.y - 5); ctx.lineTo(o.x - 4, o.y + 4); ctx.lineTo(o.x + 4, o.y + 4); ctx.closePath();
+          ctx.fill();
+          if (zoom >= 6) tryLabel(o.label, o.x + 12, o.y + 3, "#ffedd5", "600 9px JetBrains Mono, monospace");
+        } else {
+          ctx.save();
+          ctx.fillStyle = "rgba(168, 85, 247, 0.20)";
+          ctx.strokeStyle = "#c084fc";
+          ctx.setLineDash([5, 4]); ctx.lineWidth = 1.4;
+          ctx.beginPath(); ctx.arc(o.x, o.y, o.rPx, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+          ctx.restore();
+          if (zoom >= 5) tryLabel(o.label, o.x - o.rPx * 0.55, o.y - o.rPx - 4, "#e9d5ff", "600 9px JetBrains Mono, monospace");
+        }
+      }
+
+      // 2-Tık Rota Önizleme Çizgisi
+      if (clickMode === "twoClick" && twoClickStep === 1 && hoverLatLng) {
+        const hSc = latLonToScreen(hoverLatLng.lat, hoverLatLng.lng);
+        ctx.save();
+        ctx.strokeStyle = "#38bdf8"; ctx.lineWidth = 2; ctx.setLineDash([6, 6]);
+        ctx.beginPath(); ctx.moveTo(cachedStartScreen.x, cachedStartScreen.y); ctx.lineTo(hSc.x, hSc.y); ctx.stroke();
+        ctx.restore();
+      }
+
+      // 3 Optimizasyon Rotası
+      if (showGrad) drawCachedPath(ctx, cachedGradScreen, "#f43f5e", 2.3, true);
+      if (showPso)  drawCachedPath(ctx, cachedPsoScreen,  "#f59e0b", 2.5, false);
+      if (showHyb) {
+        drawCachedPath(ctx, cachedHybScreen, "rgba(16, 185, 129, 0.28)", 8.0, false);
+        drawCachedPath(ctx, cachedHybScreen, "#10b981", 3.4, false);
+        ctx.fillStyle = "#ecfdf5"; ctx.strokeStyle = "#059669"; ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        for (let i = 0; i < cachedHybScreen.length; i += 8) {
+          const sc = cachedHybScreen[i];
+          ctx.moveTo(sc.x + 3.2, sc.y);
+          ctx.arc(sc.x, sc.y, 3.2, 0, Math.PI * 2);
+        }
+        ctx.fill(); ctx.stroke();
+      }
+
+      // Başlangıç ve Hedef Rozetleri
+      [
+        { sc: cachedStartScreen, label: "KALKIŞ: " + startPt.name, col: "#10b981" },
+        { sc: cachedGoalScreen,  label: "HEDEF: " + goalPt.name,   col: "#38bdf8" }
+      ].forEach(b => {
+        ctx.fillStyle = b.col;
+        ctx.beginPath(); ctx.arc(b.sc.x, b.sc.y, 6.5, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 1.5; ctx.stroke();
+        const bw = Math.max(105, b.label.length * 6.0 + 14);
+        ctx.fillStyle = "rgba(2, 6, 23, 0.88)";
+        ctx.fillRect(b.sc.x + 9, b.sc.y - 9, bw, 18);
+        ctx.strokeStyle = b.col; ctx.lineWidth = 1;
+        ctx.strokeRect(b.sc.x + 9, b.sc.y - 9, bw, 18);
+        ctx.fillStyle = "#f8fafc"; ctx.font = "bold 9.5px JetBrains Mono, monospace";
+        ctx.fillText(b.label, b.sc.x + 14, b.sc.y + 3);
+      });
+
+      // Uçan Vektörel İHA Sembolü
+      if (cachedHybScreen.length > 1) {
+        const idxF = uavProgress * (cachedHybScreen.length - 1), i0 = Math.floor(idxF), i1 = Math.min(cachedHybScreen.length - 1, i0 + 1);
+        const frac = idxF - i0;
+        const uX = cachedHybScreen[i0].x + (cachedHybScreen[i1].x - cachedHybScreen[i0].x) * frac;
+        const uY = cachedHybScreen[i0].y + (cachedHybScreen[i1].y - cachedHybScreen[i0].y) * frac;
+        const uAlt = hybridLL[i0][2] + (hybridLL[i1][2] - hybridLL[i0][2]) * frac;
+        const hdgRad = Math.atan2(cachedHybScreen[i1].y - cachedHybScreen[i0].y, cachedHybScreen[i1].x - cachedHybScreen[i0].x);
+
+        ctx.save();
+        ctx.translate(uX, uY);
+        ctx.rotate(hdgRad);
+        ctx.fillStyle = "#38bdf8"; ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(13, 0); ctx.lineTo(-8, 8); ctx.lineTo(-4, 0); ctx.lineTo(-8, -8); ctx.closePath();
+        ctx.fill(); ctx.stroke();
+        ctx.restore();
+
+        const nextTxt = `${Math.round(uAlt)} m · %${Math.round(uavProgress * 100)}`;
+        if (nextTxt !== lastStatusText) {
+          lastStatusText = nextTxt;
+          document.getElementById("flightStatus").textContent = nextTxt;
+        }
+      }
+    }
+
+    function updateCharts(gradPts, psoPts, hybPts, psoHist, gradHist) {
+      if (chartAlt) chartAlt.destroy();
+      chartAlt = new Chart(document.getElementById("chartAltitude").getContext("2d"), {
+        type: "line",
+        data: {
+          labels: hybPts.map((_, i) => `%${Math.round((i / (hybPts.length - 1)) * 100)}`),
+          datasets: [
+            { label: "Salt Gradyan (m)", data: gradPts.map(p => Math.round(p[2] * 1000)), borderColor: "#f43f5e", borderDash: [3, 3], borderWidth: 1.6, pointRadius: 0 },
+            { label: "Salt PSO (m)", data: psoPts.map(p => Math.round(p[2] * 1000)), borderColor: "#fbbf24", borderDash: [5, 4], borderWidth: 1.6, pointRadius: 0 },
+            { label: "Hibrit B-Spline (m)", data: hybPts.map(p => Math.round(p[2] * 1000)), borderColor: "#10b981", borderWidth: 2.4, pointRadius: 0 }
+          ]
+        },
+        options: {
+          animation: false, responsive: true, maintainAspectRatio: false,
+          plugins: { legend: { labels: { color: "#cbd5e1", boxWidth: 10, font: { size: 10 } } } },
+          scales: { x: { ticks: { color: "#64748b", maxTicksLimit: 6, font: { size: 9 } }, grid: { color: "rgba(255,255,255,0.05)" } }, y: { ticks: { color: "#64748b", font: { size: 9 } }, grid: { color: "rgba(255,255,255,0.05)" } } }
+        }
+      });
+
+      if (chartConv) chartConv.destroy();
+      chartConv = new Chart(document.getElementById("chartConvergence").getContext("2d"), {
+        type: "line",
+        data: {
+          labels: [...psoHist.map((_, i) => `P${i}`), ...gradHist.map((_, i) => `G${i}`)],
+          datasets: [
+            { label: "Aşama 1: PSO", data: [...psoHist, ...Array(gradHist.length).fill(null)], borderColor: "#fbbf24", borderWidth: 2, pointRadius: 0 },
+            { label: "Aşama 2: -∇J", data: [...Array(psoHist.length - 1).fill(null), psoHist[psoHist.length - 1], ...gradHist], borderColor: "#10b981", borderWidth: 2.2, pointRadius: 0 }
+          ]
+        },
+        options: {
+          animation: false, responsive: true, maintainAspectRatio: false,
+          plugins: { legend: { labels: { color: "#cbd5e1", boxWidth: 10, font: { size: 10 } } } },
+          scales: { x: { ticks: { color: "#64748b", maxTicksLimit: 6, font: { size: 9 } }, grid: { color: "rgba(255,255,255,0.05)" } }, y: { type: "logarithmic", ticks: { color: "#64748b", font: { size: 9 } }, grid: { color: "rgba(255,255,255,0.05)" } } }
+        }
+      });
+    }
+
+    function fetchCorridorDemPeaks(minLat, maxLat, minLng, maxLng) {
+      const key = `${minLat.toFixed(1)},${maxLat.toFixed(1)},${minLng.toFixed(1)},${maxLng.toFixed(1)}`;
+      if (fetchedDemKeys.has(key)) return;
+      fetchedDemKeys.add(key);
+      const lats = [], lngs = [];
+      const N = 6;
+      for (let i = 0; i < N; i++) {
+        const la = minLat + ((i + 0.5) / N) * Math.max(0.4, maxLat - minLat);
+        for (let j = 0; j < N; j++) {
+          const ln = normLng(minLng + ((j + 0.5) / N) * Math.max(0.4, maxLng - minLng));
+          lats.push(la.toFixed(3));
+          lngs.push(ln.toFixed(3));
+        }
+      }
+      fetch(`https://api.open-meteo.com/v1/elevation?latitude=${lats.join(",")}&longitude=${lngs.join(",")}`)
+        .then(r => r.json())
+        .then(data => {
+          if (!data || !Array.isArray(data.elevation)) return;
+          let added = 0;
+          for (let k = 0; k < data.elevation.length; k++) {
+            const elev = data.elevation[k];
+            if (typeof elev !== "number" || elev < 1350) continue;
+            const pLat = parseFloat(lats[k]), pLng = parseFloat(lngs[k]);
+            let dup = false;
+            const checkList = [...BASE_OBSTACLES, ...demObstacles];
+            for (let b = 0; b < checkList.length; b++) {
+              if (haversineKm(pLat, pLng, checkList[b].lat, checkList[b].lng) < 20) { dup = true; break; }
+            }
+            if (dup) continue;
+            demObstacles.push({
+              lat: pLat, lng: pLng,
+              rKm: elev > 3000 ? 22 : 16,
+              hM: Math.round(elev),
+              type: "terrain",
+              label: `Gerçek Arazi (${Math.round(elev)}m)`
+            });
+            added++;
+          }
+          if (added > 0) runMission(false);
+        })
+        .catch(() => {});
+    }
+
+    function runMission(fitBounds = true) {
+      startMarker.setLatLng([startPt.lat, startPt.lng]);
+      goalMarker.setLatLng([goalPt.lat, goalPt.lng]);
+
+      let dLng = goalPt.lng - startPt.lng;
+      if (dLng > 180) dLng -= 360;
+      if (dLng < -180) dLng += 360;
+      currentRef = { lat0: (startPt.lat + goalPt.lat) / 2, lng0: normLng(startPt.lng + dLng / 2) };
+
+      startKm = toLocalKm(startPt.lat, startPt.lng, startPt.alt);
+      goalKm  = toLocalKm(goalPt.lat, goalPt.lng, goalPt.alt);
+
+      const isCatEnabled = t => obsLayerEnabled[t === "custom" ? "nfz" : t] !== false;
+      const allPool = [...BASE_OBSTACLES, ...countryObstacles, ...demObstacles].filter(o => isCatEnabled(o.type));
+      const routeDist = Math.max(20, dist3(startKm, goalKm));
+      const pad = Math.max(120, routeDist * 0.45);
+      const minX = Math.min(startKm[0], goalKm[0]) - pad, maxX = Math.max(startKm[0], goalKm[0]) + pad;
+      const minY = Math.min(startKm[1], goalKm[1]) - pad, maxY = Math.max(startKm[1], goalKm[1]) + pad;
+
+      const nParticles = parseInt(document.getElementById("inpParticles").value, 10);
+      const smoothW = parseFloat(document.getElementById("inpSmooth").value);
+      const marginKm = parseFloat(document.getElementById("inpMargin").value);
+
+      // Rotanın geçtiği ve yan koridorundaki ülkeleri (hava sahalarını) belirle
+      crossedCountryCodes.clear();
+      const crossedFeatures = [];
+      crossedCountryLabels = [];
+      const addCountryAt = (sLat, sLng) => {
+        for (let c = 0; c < countryFeatures.length; c++) {
+          const cf = countryFeatures[c];
+          if (!crossedCountryCodes.has(cf.iso) &&
+              sLng >= cf.minLng && sLng <= cf.maxLng && sLat >= cf.minLat && sLat <= cf.maxLat &&
+              pointInRing(sLng, sLat, cf.ring)) {
+            crossedCountryCodes.add(cf.iso);
+            crossedFeatures.push(cf);
+            crossedCountryLabels.push({ name: cf.cname.toUpperCase(), lat: cf.centerLat, lng: cf.centerLng });
+          }
+        }
+      };
+
+      let singleCountryLock = false;
+      if (countryFeatures.length) {
+        const findCountryIso = (la, ln) => {
+          for (let c = 0; c < countryFeatures.length; c++) {
+            const cf = countryFeatures[c];
+            if (ln >= cf.minLng && ln <= cf.maxLng && la >= cf.minLat && la <= cf.maxLat && pointInRing(ln, la, cf.ring)) return cf.iso;
+          }
+          return null;
+        };
+        const startIso = findCountryIso(startPt.lat, startPt.lng);
+        const goalIso  = findCountryIso(goalPt.lat, goalPt.lng);
+        if (startIso && startIso === goalIso) {
+          addCountryAt(startPt.lat, startPt.lng);
+          singleCountryLock = true;
+        } else {
+          const samplesN = 28;
+          const latSpan = goalPt.lat - startPt.lat;
+          for (let k = 0; k <= samplesN; k++) {
+            const u = k / samplesN;
+            const sLat = startPt.lat + latSpan * u;
+            const sLng = normLng(startPt.lng + dLng * u);
+            addCountryAt(sLat, sLng);
+          }
+        }
+      }
+
+      const buildActiveObstacles = () => {
+        if (crossedFeatures.length > 0) {
+          visibleObstacles = allPool.filter(o => {
+            if (o.iso && crossedCountryCodes.has(o.iso)) return true;
+            for (let c = 0; c < crossedFeatures.length; c++) {
+              const cf = crossedFeatures[c];
+              if (o.lng >= cf.minLng && o.lng <= cf.maxLng && o.lat >= cf.minLat && o.lat <= cf.maxLat &&
+                  pointInRing(o.lng, o.lat, cf.ring)) {
+                return true;
+              }
+            }
+            return false;
+          });
+          visibleObstacles.push(...customObstacles.filter(o => isCatEnabled(o.type)));
+        } else {
+          const poolKm = allPool.map(o => { const pt = toLocalKm(o.lat, o.lng, o.hM); return { raw: o, x: pt[0], y: pt[1], r: o.rKm }; });
+          visibleObstacles = poolKm.filter(o => o.x + o.r >= minX && o.x - o.r <= maxX && o.y + o.r >= minY && o.y - o.r <= maxY).map(o => o.raw);
+          visibleObstacles.push(...customObstacles.filter(o => isCatEnabled(o.type)));
+        }
+        activeObstaclesKm = visibleObstacles.map(o => {
+          const pt = toLocalKm(o.lat, o.lng, o.hM);
+          const obsObj = { ...o, x: pt[0], y: pt[1], r: o.rKm, h: pt[2], nearStart: false, nearGoal: false };
+          obsObj.nearStart = singleObstacleClearanceKm(startKm, obsObj) < marginKm;
+          obsObj.nearGoal  = singleObstacleClearanceKm(goalKm, obsObj) < marginKm;
+          return obsObj;
+        });
+        relevantObstaclesKm = activeObstaclesKm.filter(o => o.x + o.r >= minX && o.x - o.r <= maxX && o.y + o.r >= minY && o.y - o.r <= maxY);
+      };
+
+      buildActiveObstacles();
+
+      const ctrlCount = Math.max(18, Math.min(28, Math.ceil(routeDist / 60)));
+      const wpCount   = routeDist > 2000 ? 9 : (routeDist > 1000 ? 7 : 5);
+
+      const t0G = performance.now();
+      const resGrad = runGradientBSpline(samplePolyline([startKm, goalKm], ctrlCount), smoothW, marginKm, 0.65, 65);
+      const tGradMs = performance.now() - t0G;
+      const mGrad = computeMetricsKm(resGrad.pts);
+
+      const randMode = document.getElementById("selRandMode").value;
+      const seedVal = parseInt(document.getElementById("inpSeed").value || "42", 10);
+      const c1Val = parseFloat(document.getElementById("inpC1").value || "1.65");
+      const c2Val = parseFloat(document.getElementById("inpC2").value || "1.65");
+      const dirBias = document.getElementById("selDirBias").value;
+
+      const t0P = performance.now();
+      const resPso = runPSO(wpCount, nParticles, 50, marginKm, { randMode, seed: seedVal, c1: c1Val, c2: c2Val, dirBias });
+      const tPsoMs = performance.now() - t0P;
+      if (countryFeatures.length && !singleCountryLock) {
+        const prevCount = crossedFeatures.length;
+        for (let i = 1; i < resPso.wps.length - 1; i++) {
+          const ll = toLatLngAlt(resPso.wps[i]);
+          addCountryAt(ll[0], ll[1]);
+        }
+        if (crossedFeatures.length > prevCount) buildActiveObstacles();
+      }
+      const psoDense = samplePolyline(resPso.wps, Math.max(110, Math.min(260, Math.ceil(routeDist / 12))));
+      const mPso = computeMetricsKm(psoDense);
+
+      const t0H = performance.now();
+      const resHyb = runGradientBSpline(samplePolyline(resPso.wps, ctrlCount), smoothW, marginKm, 1.8, 75);
+      const tHybMs = tPsoMs + (performance.now() - t0H);
+      const mHyb = computeMetricsKm(resHyb.pts);
+
+      const dMinLat = Math.min(startPt.lat, goalPt.lat) - 0.8;
+      const dMaxLat = Math.max(startPt.lat, goalPt.lat) + 0.8;
+      const dMinLng = Math.min(startPt.lng, goalPt.lng) - 0.8;
+      const dMaxLng = Math.max(startPt.lng, goalPt.lng) + 0.8;
+      fetchCorridorDemPeaks(dMinLat, dMaxLat, dMinLng, dMaxLng);
+
+      document.getElementById("obsCountBadge").textContent = crossedCountryCodes.size > 0
+        ? `${visibleObstacles.length} Engel · ${crossedCountryCodes.size} Hava Sahası`
+        : `${visibleObstacles.length} Engel`;
+
+      gradKmPts = resGrad.pts; psoKmPts = psoDense; hybridKmPts = resHyb.pts;
+      gradLL   = resGrad.pts.map(p => toLatLngAlt(p));
+      psoLL    = resPso.wps.map(p => toLatLngAlt(p));
+      hybridLL = resHyb.pts.map(p => toLatLngAlt(p));
+      projDirty = true;
+
+      window.__lastReport = {
+        start: startPt, goal: goalPt,
+        params: { nParticles, smoothW, marginKm },
+        metrics: {
+          grad: { ...mGrad, timeMs: +tGradMs.toFixed(1) },
+          pso:  { ...mPso,  timeMs: +tPsoMs.toFixed(1) },
+          hyb:  { ...mHyb,  timeMs: +tHybMs.toFixed(1) }
+        },
+        psoConvergence: resPso.hist,
+        hybConvergence: resHyb.hist,
+        hybridTrajectory: hybridLL.map((ll, idx) => ({
+          step: idx, lat: +ll[0].toFixed(6), lng: +ll[1].toFixed(6), altM: Math.round(ll[2]),
+          clearanceKm: +obstacleClearanceKm(resHyb.pts[idx], relevantObstaclesKm).toFixed(2)
+        }))
+      };
+
+      updateCrossedCountriesHighlight();
+
+      if (fitBounds) map.fitBounds([[startPt.lat, startPt.lng], [goalPt.lat, goalPt.lng]], { padding: [110, 110] });
+
+      const gradClearTxt = mGrad.minC > 9999 ? "Engelsiz" : `${mGrad.minC.toFixed(1)} km`;
+      document.getElementById("mGradSub").textContent = `${mGrad.len.toFixed(1)} km · Açıklık: ${gradClearTxt} · ${tGradMs.toFixed(0)} ms`;
+      document.getElementById("mGradBadge").textContent = mGrad.minC < 0 ? "İhlal" : "Yerel Min.";
+      document.getElementById("mPsoSub").textContent  = `${mPso.len.toFixed(1)} km · κ=${mPso.maxCurv.toFixed(3)} · ${tPsoMs.toFixed(0)} ms`;
+      document.getElementById("mHybSub").textContent  = `${mHyb.len.toFixed(1)} km · κ=${mHyb.maxCurv.toFixed(3)} · Eğim:${mHyb.maxSlopeDeg.toFixed(1)}°`;
+
+      updateCharts(resGrad.pts, psoDense, resHyb.pts, resPso.hist, resHyb.hist);
+    }
+
+    function setMode(mode) {
+      clickMode = mode;
+      twoClickStep = 0;
+      document.body.classList.toggle("place-crosshair", clickMode !== "pan");
+      document.querySelectorAll(".mode-btn").forEach(b => {
+        const active = b.dataset.mode === clickMode;
+        b.classList.toggle("bg-emerald-500", active);
+        b.classList.toggle("text-slate-950", active);
+        b.classList.toggle("shadow", active);
+      });
+      const hint = document.getElementById("modeHint");
+      const messages = {
+        twoClick: "1. Tık: Haritada Kalkış noktasını seçin",
+        start: "Haritada Kalkış noktasını seçin",
+        goal: "Haritada Hedef noktasını seçin",
+        obstacle: "Haritada yeni yasaklı engel eklemek için tıklayın"
+      };
+      if (messages[mode]) {
+        hint.textContent = messages[mode];
+        hint.classList.remove("hidden");
+      } else {
+        hint.classList.add("hidden");
+      }
+    }
+
+    document.querySelectorAll(".mode-btn").forEach(btn => {
+      btn.addEventListener("click", () => setMode(btn.dataset.mode));
+    });
+
+    map.on("mousemove", e => {
+      if (clickMode === "twoClick" && twoClickStep === 1) {
+        hoverLatLng = e.latlng;
+      }
+    });
+
+    map.on("click", e => {
+      const lat = e.latlng.lat;
+      const lng = normLng(e.latlng.lng);
+      if (clickMode === "twoClick") {
+        if (twoClickStep === 0) {
+          startPt = { lat, lng, alt: 500, name: `${lat.toFixed(2)}°, ${lng.toFixed(2)}°` };
+          startMarker.setLatLng([lat, lng]);
+          twoClickStep = 1;
+          hoverLatLng = e.latlng;
+          projDirty = true;
+          document.getElementById("selRoute").value = "custom";
+          document.getElementById("modeHint").textContent = "2. Tık: Haritada Hedef noktasını seçin";
+        } else {
+          goalPt = { lat, lng, alt: 900, name: `${lat.toFixed(2)}°, ${lng.toFixed(2)}°` };
+          document.getElementById("selRoute").value = "custom";
+          setMode("pan");
+          runMission(false);
+        }
+      } else if (clickMode === "start") {
+        startPt = { lat, lng, alt: 500, name: `${lat.toFixed(2)}°, ${lng.toFixed(2)}°` };
+        document.getElementById("selRoute").value = "custom";
+        runMission(false);
+      } else if (clickMode === "goal") {
+        goalPt = { lat, lng, alt: 900, name: `${lat.toFixed(2)}°, ${lng.toFixed(2)}°` };
+        document.getElementById("selRoute").value = "custom";
+        runMission(false);
+      } else if (clickMode === "obstacle") {
+        customObstacles.push({ lat, lng, rKm: 15, hM: 2500, type: "custom", label: `Özel Engel #${customObstacles.length + 1}` });
+        runMission(false);
+      } else if (clickMode === "pan" && countryFeatures.length) {
+        let hitCf = null;
+        for (let c = 0; c < countryFeatures.length; c++) {
+          const cf = countryFeatures[c];
+          if (lng >= cf.minLng && lng <= cf.maxLng && lat >= cf.minLat && lat <= cf.maxLat && pointInRing(lng, lat, cf.ring)) {
+            hitCf = cf;
+            break;
+          }
+        }
+        if (hitCf) {
+          const spanLat = Math.max(0.4, hitCf.maxLat - hitCf.minLat);
+          const spanLng = Math.max(0.4, hitCf.maxLng - hitCf.minLng);
+          const isClear = (candLat, candLng) => {
+            for (let b = 0; b < BASE_OBSTACLES.length; b++) {
+              const ob = BASE_OBSTACLES[b];
+              if (haversineKm(candLat, candLng, ob.lat, ob.lng) < ob.rKm + 4) return false;
+            }
+            return true;
+          };
+          const segmentInsideRing = (lat1, lng1, lat2, lng2, ring) => {
+            for (let k = 0; k <= 20; k++) {
+              const u = k / 20;
+              const la = lat1 + (lat2 - lat1) * u;
+              const ln = normLng(lng1 + (lng2 - lng1) * u);
+              if (!pointInRing(ln, la, ring)) return false;
+            }
+            return true;
+          };
+          // Ülke sınırları içindeki aday noktaları toplayıp en uzun geçerli uçuş çiftini bul
+          const interiorPts = [];
+          const G = 5;
+          for (let gi = 0; gi < G; gi++) {
+            const la = hitCf.minLat + ((gi + 0.4) / G) * spanLat;
+            for (let gj = 0; gj < G; gj++) {
+              const ln = normLng(hitCf.minLng + ((gj + 0.4) / G) * spanLng);
+              if (pointInRing(ln, la, hitCf.ring)) {
+                interiorPts.push({ lat: la, lng: ln, clear: isClear(la, ln) });
+              }
+            }
+          }
+          const stepRing = Math.max(1, Math.floor(hitCf.ring.length / 12));
+          for (let ri = 0; ri < hitCf.ring.length; ri += stepRing) {
+            const rLng = hitCf.ring[ri][0], rLat = hitCf.ring[ri][1];
+            const inLat = rLat + (hitCf.centerLat - rLat) * 0.12;
+            const inLng = normLng(rLng + (hitCf.centerLng - rLng) * 0.12);
+            if (pointInRing(inLng, inLat, hitCf.ring)) {
+              interiorPts.push({ lat: inLat, lng: inLng, clear: isClear(inLat, inLng) });
+            }
+          }
+
+          const candPairs = [];
+          for (let a = 0; a < interiorPts.length; a++) {
+            for (let b = a + 1; b < interiorPts.length; b++) {
+              const pa = interiorPts[a], pb = interiorPts[b];
+              const d = haversineKm(pa.lat, pa.lng, pb.lat, pb.lng);
+              const score = d * ((pa.clear && pb.clear) ? 1.0 : 0.85);
+              candPairs.push({ pa, pb, score });
+            }
+          }
+          candPairs.sort((u, v) => v.score - u.score);
+
+          let pA = { lat, lng }, pB = null;
+          for (let k = 0; k < candPairs.length; k++) {
+            const { pa, pb } = candPairs[k];
+            if (segmentInsideRing(pa.lat, pa.lng, pb.lat, pb.lng, hitCf.ring)) {
+              pA = pa.lng <= pb.lng ? pa : pb;
+              pB = pa.lng <= pb.lng ? pb : pa;
+              break;
+            }
+          }
+          if (!pB) {
+            pB = { lat: hitCf.centerLat, lng: hitCf.centerLng };
+            if (haversineKm(pA.lat, pA.lng, pB.lat, pB.lng) < 15) {
+              pB = { lat: lat + Math.min(0.45, spanLat * 0.25), lng: normLng(lng + Math.min(0.45, spanLng * 0.25)) };
+            }
+          }
+          const shortLbl = hitCf.iso || "Bölge";
+          startPt = { lat: pA.lat, lng: pA.lng, alt: 550, name: `${shortLbl} Kalkış` };
+          goalPt  = { lat: pB.lat, lng: pB.lng, alt: 950, name: `${shortLbl} Hedef` };
+          document.getElementById("selRoute").value = "custom";
+          runMission(false);
+          if ((hitCf.maxLng - hitCf.minLng) <= 170) {
+            map.fitBounds([[hitCf.minLat, hitCf.minLng], [hitCf.maxLat, hitCf.maxLng]], { padding: [60, 60], maxZoom: 7 });
+          } else {
+            map.fitBounds([[startPt.lat, startPt.lng], [goalPt.lat, goalPt.lng]], { padding: [110, 110], maxZoom: 6 });
+          }
+        }
+      }
+    });
+
+    document.getElementById("selRoute").addEventListener("change", e => {
+      const c = CORRIDORS[e.target.value];
+      if (!c) return;
+      startPt = { ...c.start }; goalPt = { ...c.goal };
+      runMission(true);
+    });
+
+    document.getElementById("selLayer").addEventListener("change", e => {
+      if (activeTileLayer) map.removeLayer(activeTileLayer);
+      activeTileLayer = TILE_LAYERS[e.target.value] || imageryLayer;
+      activeTileLayer.addTo(map);
+    });
+
+    // Harita sağ tık menüsü
+    let ctxTarget = null;
+    const mapContextMenu = document.getElementById("mapContextMenu");
+    function hideContextMenu() { mapContextMenu.classList.add("hidden"); }
+
+    map.on("contextmenu", e => {
+      if (e.originalEvent) e.originalEvent.preventDefault();
+      const lat = e.latlng.lat;
+      const lng = normLng(e.latlng.lng);
+      ctxTarget = { lat, lng };
+      document.getElementById("ctxCoords").textContent = `${lat.toFixed(3)}°, ${lng.toFixed(3)}°`;
+      const ev = e.originalEvent || { clientX: window.innerWidth / 2, clientY: window.innerHeight / 2 };
+      const left = Math.min(ev.clientX, window.innerWidth - 220);
+      const top  = Math.min(ev.clientY, window.innerHeight - 150);
+      mapContextMenu.style.left = `${Math.max(8, left)}px`;
+      mapContextMenu.style.top  = `${Math.max(8, top)}px`;
+      mapContextMenu.classList.remove("hidden");
+    });
+
+    document.getElementById("ctxSetGoal").addEventListener("click", () => {
+      if (!ctxTarget) return;
+      goalPt = { lat: ctxTarget.lat, lng: ctxTarget.lng, alt: 900, name: `${ctxTarget.lat.toFixed(2)}°, ${ctxTarget.lng.toFixed(2)}°` };
+      document.getElementById("selRoute").value = "custom";
+      hideContextMenu();
+      runMission(false);
+    });
+    document.getElementById("ctxSetStart").addEventListener("click", () => {
+      if (!ctxTarget) return;
+      startPt = { lat: ctxTarget.lat, lng: ctxTarget.lng, alt: 500, name: `${ctxTarget.lat.toFixed(2)}°, ${ctxTarget.lng.toFixed(2)}°` };
+      document.getElementById("selRoute").value = "custom";
+      hideContextMenu();
+      runMission(false);
+    });
+    document.getElementById("ctxAddObs").addEventListener("click", () => {
+      if (!ctxTarget) return;
+      customObstacles.push({ lat: ctxTarget.lat, lng: ctxTarget.lng, rKm: 15, hM: 2500, type: "custom", label: `Özel Engel #${customObstacles.length + 1}` });
+      hideContextMenu();
+      runMission(false);
+    });
+
+    map.on("click movestart zoomstart", hideContextMenu);
+    document.addEventListener("keydown", e => { if (e.key === "Escape") hideContextMenu(); });
+    document.addEventListener("click", e => {
+      if (!mapContextMenu.contains(e.target)) hideContextMenu();
+    });
+
+    ["selRandMode", "inpSeed", "inpC1", "inpC2", "selDirBias"].forEach(id => {
+      document.getElementById(id).addEventListener("change", () => runMission(false));
+    });
+    ["inpParticles", "inpSmooth", "inpMargin"].forEach(id => {
+      document.getElementById(id).addEventListener("input", () => {
+        document.getElementById("valParticles").textContent = document.getElementById("inpParticles").value;
+        document.getElementById("valSmooth").textContent = document.getElementById("inpSmooth").value;
+        document.getElementById("valMargin").textContent = `${document.getElementById("inpMargin").value} km`;
+      });
+    });
+
+    document.getElementById("chkGrad").addEventListener("change", e => { showGrad = e.target.checked; });
+    document.getElementById("chkPso").addEventListener("change",  e => { showPso  = e.target.checked; });
+    document.getElementById("chkHyb").addEventListener("change",  e => { showHyb  = e.target.checked; });
+
+    document.querySelectorAll(".obs-cat-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const cat = btn.dataset.layerCat;
+        obsLayerEnabled[cat] = !obsLayerEnabled[cat];
+        const on = obsLayerEnabled[cat];
+        btn.classList.toggle("opacity-40", !on);
+        btn.classList.toggle("line-through", !on);
+        runMission(false);
+      });
+    });
+
+    document.getElementById("btnRun").addEventListener("click", () => runMission(false));
+    document.getElementById("btnClearObs").addEventListener("click", () => { customObstacles = []; runMission(false); });
+    document.getElementById("btnTurkeyView").addEventListener("click", () => map.setView([39.0, 35.2], 6));
+    document.getElementById("btnWorldView").addEventListener("click", () => map.setView([24.0, 15.0], 2));
+
+    document.getElementById("btnToggleCharts").addEventListener("click", () => document.getElementById("chartsDrawer").classList.toggle("hidden"));
+    document.getElementById("btnCloseCharts").addEventListener("click", () => document.getElementById("chartsDrawer").classList.add("hidden"));
+
+    function toggleFlightPlay() {
+      isFlying = !isFlying;
+      const lbl = isFlying ? "Duraklat" : "Uçuşu Başlat";
+      document.getElementById("btnFly").textContent = lbl;
+      document.getElementById("btnFly3D").textContent = lbl;
+    }
+    document.getElementById("btnFly").addEventListener("click", toggleFlightPlay);
+    document.getElementById("btnFly3D").addEventListener("click", toggleFlightPlay);
+
+    // --- 3B İHA TAKİP & ORBİT GÖRÜNÜMÜ (DÜZELTİLMİŞ PERSPEKTİF & DERİNLİK SIRALAMASI) ---
+    let view3DOpen = false;
+    let cam3DChase = true;
+    let cam3DYaw = 0.55, cam3DPitch = 0.42, cam3DZoom = 1.0;
+    let drag3D = false, last3DX = 0, last3DY = 0;
+
+    function render3DView() {
+      const c = document.getElementById("canvas3D");
+      if (!c || !hybridKmPts.length) return;
+      const ctx = c.getContext("2d"), w = c.width, h = c.height;
+      ctx.clearRect(0, 0, w, h);
+
+      const bg = ctx.createLinearGradient(0, 0, 0, h);
+      bg.addColorStop(0, "#020617");
+      bg.addColorStop(1, "#09182e");
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, w, h);
+
+      const routeDist = Math.max(40, dist3(startKm, goalKm));
+      const idxF = uavProgress * (hybridKmPts.length - 1);
+      const i0 = Math.floor(idxF), i1 = Math.min(hybridKmPts.length - 1, i0 + 1);
+      const frac = idxF - i0;
+      const uavPos = [
+        hybridKmPts[i0][0] + (hybridKmPts[i1][0] - hybridKmPts[i0][0]) * frac,
+        hybridKmPts[i0][1] + (hybridKmPts[i1][1] - hybridKmPts[i0][1]) * frac,
+        hybridKmPts[i0][2] + (hybridKmPts[i1][2] - hybridKmPts[i0][2]) * frac
+      ];
+
+      // İleri yön vektörü (3B İHA gövdesi ve takip kamerası için)
+      const iLook = Math.min(hybridKmPts.length - 1, i0 + 3);
+      const fwdX = hybridKmPts[iLook][0] - hybridKmPts[i0][0];
+      const fwdY = hybridKmPts[iLook][1] - hybridKmPts[i0][1];
+      const fwdLen = Math.hypot(fwdX, fwdY) || 1;
+      const dirX = fwdX / fwdLen, dirY = fwdY / fwdLen;
+
+      const lookCenter = cam3DChase
+        ? [uavPos[0], uavPos[1], uavPos[2] * 0.5]
+        : [(startKm[0] + goalKm[0]) * 0.5, (startKm[1] + goalKm[1]) * 0.5, 0.8];
+
+      const baseYaw = cam3DChase ? (-Math.atan2(dirY, dirX) + Math.PI * 0.5) : 0;
+      const yaw = baseYaw + cam3DYaw;
+
+      const scaleXY = (cam3DChase ? (340 / Math.max(60, routeDist * 0.35)) : (320 / Math.max(60, routeDist * 0.62))) * cam3DZoom;
+      const scaleZ  = Math.max(26, Math.min(72, scaleXY * (routeDist > 500 ? 18 : 7)));
+      const cosY = Math.cos(yaw), sinY = Math.sin(yaw);
+      const cosP = Math.cos(cam3DPitch), sinP = Math.sin(cam3DPitch);
+      const ellRatio = Math.max(0.18, Math.abs(sinP) * 0.82);
+
+      // Sağlak 3B kamera projeksiyonu: +y2 ileri (uzaklaştıkça küçülür), +z2 yukarı
+      function proj(pt) {
+        const rx = (pt[0] - lookCenter[0]) * scaleXY;
+        const ry = (pt[1] - lookCenter[1]) * scaleXY;
+        const rz = (pt[2] - lookCenter[2]) * scaleZ;
+        const x1 = rx * cosY - ry * sinY;
+        const y1 = rx * sinY + ry * cosY;
+        const y2 = y1 * cosP - rz * sinP;
+        const z2 = y1 * sinP + rz * cosP;
+        const distCam = Math.max(180, 720 + y2);
+        const persp = 720 / distCam;
+        return { x: w * 0.5 + x1 * persp, y: h * 0.58 - z2 * persp, persp, depth: y2 };
+      }
+
+      // 3B Zemin Izgarası (z = 0)
+      const gridHalf = Math.max(70, routeDist * 0.72);
+      const step = gridHalf / 6;
+      ctx.strokeStyle = "rgba(56, 189, 248, 0.13)";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      for (let g = -6; g <= 6; g++) {
+        const a = proj([lookCenter[0] - gridHalf, lookCenter[1] + g * step, 0]);
+        const b = proj([lookCenter[0] + gridHalf, lookCenter[1] + g * step, 0]);
+        ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y);
+        const c1 = proj([lookCenter[0] + g * step, lookCenter[1] - gridHalf, 0]);
+        const d1 = proj([lookCenter[0] + g * step, lookCenter[1] + gridHalf, 0]);
+        ctx.moveTo(c1.x, c1.y); ctx.lineTo(d1.x, d1.y);
+      }
+      ctx.stroke();
+
+      // 3B Engeller (Uzak -> Yakın sıralı Painter algoritması)
+      const obsSorted = relevantObstaclesKm
+        .map(o => ({ o, pBase: proj([o.x, o.y, 0]), pTop: proj([o.x, o.y, o.h]) }))
+        .sort((a, b) => b.pBase.depth - a.pBase.depth);
+
+      for (let i = 0; i < obsSorted.length; i++) {
+        const { o, pBase, pTop } = obsSorted[i];
+        const rPx = Math.max(5, Math.min(140, o.r * scaleXY * pBase.persp));
+        const col = o.type === "terrain" ? "rgba(245, 158, 11," : (o.type === "tma" ? "rgba(168, 85, 247," : (o.type === "tower" ? "rgba(249, 115, 22," : "rgba(244, 63, 94,"));
+        ctx.fillStyle = col + "0.20)";
+        ctx.strokeStyle = col + "0.78)";
+        ctx.lineWidth = 1.2;
+
+        if (o.type === "terrain" || o.type === "tower") {
+          ctx.beginPath();
+          ctx.ellipse(pBase.x, pBase.y, rPx, rPx * ellRatio, 0, 0, Math.PI * 2);
+          ctx.fill(); ctx.stroke();
+          ctx.beginPath();
+          ctx.moveTo(pBase.x - rPx, pBase.y);
+          ctx.lineTo(pTop.x, pTop.y);
+          ctx.lineTo(pBase.x + rPx, pBase.y);
+          ctx.closePath();
+          ctx.fill(); ctx.stroke();
+        } else {
+          ctx.beginPath();
+          ctx.ellipse(pBase.x, pBase.y, rPx, rPx * ellRatio, 0, 0, Math.PI * 2);
+          ctx.fill(); ctx.stroke();
+          ctx.beginPath();
+          ctx.moveTo(pBase.x - rPx, pBase.y); ctx.lineTo(pTop.x - rPx, pTop.y);
+          ctx.moveTo(pBase.x + rPx, pBase.y); ctx.lineTo(pTop.x + rPx, pTop.y);
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.ellipse(pTop.x, pTop.y, rPx, rPx * ellRatio, 0, 0, Math.PI * 2);
+          ctx.fill(); ctx.stroke();
+        }
+      }
+
+      // 3B Rotalar + Zemin İzdüşümü
+      function draw3DPath(pts, col, lw, dashed, dropShadow) {
+        if (!pts.length) return;
+        ctx.save();
+        if (dropShadow) {
+          ctx.strokeStyle = "rgba(16, 185, 129, 0.28)";
+          ctx.lineWidth = 1.3;
+          ctx.setLineDash([4, 4]);
+          ctx.beginPath();
+          for (let i = 0; i < pts.length; i++) {
+            const p = proj([pts[i][0], pts[i][1], 0]);
+            if (i === 0) ctx.moveTo(p.x, p.y); else ctx.lineTo(p.x, p.y);
+          }
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
+        ctx.strokeStyle = col; ctx.lineWidth = lw;
+        if (dashed) ctx.setLineDash([6, 5]);
+        ctx.beginPath();
+        for (let i = 0; i < pts.length; i++) {
+          const p = proj(pts[i]);
+          if (i === 0) ctx.moveTo(p.x, p.y); else ctx.lineTo(p.x, p.y);
+        }
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      if (showGrad) draw3DPath(gradKmPts, "#f43f5e", 1.8, true, false);
+      if (showPso)  draw3DPath(psoKmPts,  "#f59e0b", 2.0, false, false);
+      if (showHyb)  draw3DPath(hybridKmPts, "#10b981", 3.4, false, true);
+
+      // 3B Kalkış ve Hedef Direkleri
+      [
+        { pt: startKm, lbl: "KALKIŞ", col: "#10b981" },
+        { pt: goalKm,  lbl: "HEDEF",  col: "#38bdf8" }
+      ].forEach(m => {
+        const pb = proj([m.pt[0], m.pt[1], 0]), pt = proj(m.pt);
+        ctx.strokeStyle = m.col; ctx.lineWidth = 1.6;
+        ctx.beginPath(); ctx.moveTo(pb.x, pb.y); ctx.lineTo(pt.x, pt.y); ctx.stroke();
+        ctx.fillStyle = m.col;
+        ctx.beginPath(); ctx.arc(pt.x, pt.y, 5, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "#f8fafc"; ctx.font = "bold 10px JetBrains Mono, monospace";
+        ctx.fillText(m.lbl, pt.x + 8, pt.y + 3);
+      });
+
+      // 3B İHA Modeli (Gövde + Kanatlar) & Dikey İrtifa Çubuğu
+      const pUav = proj(uavPos);
+      const pGnd = proj([uavPos[0], uavPos[1], 0]);
+      ctx.strokeStyle = "rgba(56, 189, 248, 0.65)";
+      ctx.setLineDash([3, 3]);
+      ctx.beginPath(); ctx.moveTo(pUav.x, pUav.y); ctx.lineTo(pGnd.x, pGnd.y); ctx.stroke();
+      ctx.setLineDash([]);
+
+      const span = Math.max(6, Math.min(18, routeDist * 0.045));
+      const perpX = -dirY, perpY = dirX;
+      const nose  = proj([uavPos[0] + dirX * span * 1.1, uavPos[1] + dirY * span * 1.1, uavPos[2]]);
+      const tail  = proj([uavPos[0] - dirX * span * 0.6, uavPos[1] - dirY * span * 0.6, uavPos[2]]);
+      const wingL = proj([uavPos[0] - dirX * span * 0.8 + perpX * span * 0.9, uavPos[1] - dirY * span * 0.8 + perpY * span * 0.9, uavPos[2]]);
+      const wingR = proj([uavPos[0] - dirX * span * 0.8 - perpX * span * 0.9, uavPos[1] - dirY * span * 0.8 - perpY * span * 0.9, uavPos[2]]);
+      const fin   = proj([uavPos[0] - dirX * span * 0.6, uavPos[1] - dirY * span * 0.6, uavPos[2] + 0.28]);
+
+      ctx.fillStyle = "#38bdf8"; ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(nose.x, nose.y);
+      ctx.lineTo(wingL.x, wingL.y);
+      ctx.lineTo(tail.x, tail.y);
+      ctx.lineTo(wingR.x, wingR.y);
+      ctx.closePath();
+      ctx.fill(); ctx.stroke();
+
+      ctx.beginPath();
+      ctx.moveTo(tail.x, tail.y); ctx.lineTo(fin.x, fin.y);
+      ctx.stroke();
+
+      document.getElementById("telemetry3D").textContent = `İrtifa: ${Math.round(uavPos[2] * 1000)} m · İlerleme: %${Math.round(uavProgress * 100)}`;
+    }
+
+    document.getElementById("btnToggle3D").addEventListener("click", () => {
+      view3DOpen = true;
+      document.getElementById("view3DModal").classList.remove("hidden");
+      render3DView();
+    });
+    document.getElementById("btnClose3D").addEventListener("click", () => {
+      view3DOpen = false;
+      document.getElementById("view3DModal").classList.add("hidden");
+    });
+    document.getElementById("btnCamMode").addEventListener("click", () => {
+      cam3DChase = !cam3DChase;
+      document.getElementById("btnCamMode").textContent = cam3DChase ? "Kamera: İHA Takip" : "Kamera: Serbest Orbit";
+    });
+    document.getElementById("btnResetCam3D").addEventListener("click", () => {
+      cam3DYaw = 0.65; cam3DPitch = 0.45; cam3DZoom = 1.05;
+    });
+
+    function triggerDownload(filename, content, mime) {
+      const blob = new Blob([content], { type: mime });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url; a.download = filename;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+    document.getElementById("btnExportCsv").addEventListener("click", () => {
+      const rep = window.__lastReport;
+      if (!rep) return;
+      const rows = ["step,lat,lng,alt_m,clearance_km", ...rep.hybridTrajectory.map(p => `${p.step},${p.lat},${p.lng},${p.altM},${p.clearanceKm}`)];
+      triggerDownload("iha_hibrit_rota.csv", rows.join("\n"), "text/csv;charset=utf-8;");
+    });
+    document.getElementById("btnExportJson").addEventListener("click", () => {
+      const rep = window.__lastReport;
+      if (!rep) return;
+      triggerDownload("iha_optimizasyon_raporu.json", JSON.stringify(rep, null, 2), "application/json");
+    });
+
+    const obsTipEl = document.getElementById("obsTooltip");
+    const typeNamesTr = { terrain: "Dağ / Arazi", nfz: "Radar / Yasak Saha", tma: "Havalimanı TMA", tower: "Kule / Mania", custom: "Özel Yasak Saha" };
+    map.on("mousemove", e => {
+      const mx = e.containerPoint.x, my = e.containerPoint.y;
+      let hit = null;
+      for (let i = 0; i < cachedObsScreen.length; i++) {
+        const o = cachedObsScreen[i];
+        if (Math.hypot(mx - o.x, my - o.y) <= Math.max(10, o.rPx)) { hit = o; break; }
+      }
+      if (hit) {
+        const raw = (visibleObstacles.length ? visibleObstacles : BASE_OBSTACLES)[hit.idx];
+        const rTxt = raw ? `Yarıçap: ${raw.rKm} km · Tavan: ${raw.hM} m` : "";
+        obsTipEl.innerHTML = `<div class="font-bold text-white">${hit.label}</div><div class="text-slate-300">${typeNamesTr[hit.type] || hit.type}</div><div class="mono text-emerald-300">${rTxt}</div>`;
+        obsTipEl.style.left = Math.min(window.innerWidth - 240, e.originalEvent.clientX + 14) + "px";
+        obsTipEl.style.top = Math.min(window.innerHeight - 80, e.originalEvent.clientY + 14) + "px";
+        obsTipEl.classList.remove("hidden");
+      } else {
+        obsTipEl.classList.add("hidden");
+      }
+    });
+    map.on("mouseout", () => obsTipEl.classList.add("hidden"));
+    const c3dEl = document.getElementById("canvas3D");
+    c3dEl.addEventListener("mousedown", e => { drag3D = true; last3DX = e.clientX; last3DY = e.clientY; });
+    window.addEventListener("mousemove", e => {
+      if (!drag3D) return;
+      cam3DYaw += (e.clientX - last3DX) * 0.008;
+      cam3DPitch = Math.max(0.15, Math.min(1.25, cam3DPitch + (e.clientY - last3DY) * 0.008));
+      last3DX = e.clientX; last3DY = e.clientY;
+    });
+    window.addEventListener("mouseup", () => { drag3D = false; });
+    c3dEl.addEventListener("wheel", e => {
+      e.preventDefault();
+      cam3DZoom = Math.max(0.45, Math.min(2.6, cam3DZoom * (e.deltaY > 0 ? 0.92 : 1.08)));
+    }, { passive: false });
+
+    let simSpeed = 1;
+    document.getElementById("btnSpeed").addEventListener("click", () => {
+      simSpeed = simSpeed === 1 ? 2 : (simSpeed === 2 ? 4 : 1);
+      document.getElementById("btnSpeed").textContent = simSpeed + "x";
+    });
+
+    function animateFrame(nowMs) {
+      if (isFlying) {
+        uavProgress = (uavProgress + 0.0018 * simSpeed) % 1.0;
+        renderAirspaceCanvas(nowMs);
+        if (view3DOpen) render3DView();
+      } else if (projDirty || view3DOpen) {
+        renderAirspaceCanvas(nowMs);
+        if (view3DOpen) render3DView();
+      }
+      requestAnimationFrame(animateFrame);
+    }
+
+    loadWorldCountriesObstacles();
+    runMission(false);
+    requestAnimationFrame(animateFrame);
+  </script>
+</body>
+</html>

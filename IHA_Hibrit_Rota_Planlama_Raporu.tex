@@ -1,0 +1,682 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage{fontspec}
+\renewcommand{\contentsname}{İçindekiler}
+\renewcommand{\abstractname}{Özet}
+\renewcommand{\figurename}{Şekil}
+\renewcommand{\tablename}{Tablo}
+\renewcommand{\refname}{Kaynaklar}
+\setmainfont{Noto Serif}
+\setsansfont{Noto Sans}
+\setmonofont{DejaVu Sans Mono}
+
+\usepackage[a4paper,top=24mm,bottom=24mm,left=22mm,right=22mm]{geometry}
+\usepackage{amsmath,amssymb,amsthm,mathtools}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage{xcolor}
+\usepackage{fancyhdr}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric,fit,backgrounds}
+\usepackage{fancyvrb}
+\PassOptionsToPackage{hyphens}{url}
+\usepackage{hyperref}
+\def\UrlBreaks{\do\/\do-\do.\do_\do:\do=\do?\do&\do0\do1\do2\do3\do4\do5\do6\do7\do8\do9\do a\do b\do c\do d\do e\do f\do g\do h\do i\do j\do k\do l\do m\do n\do o\do p\do q\do r\do s\do t\do u\do v\do w\do x\do y\do z\do A\do B\do C\do D\do E\do F\do G\do H\do I\do J\do K\do L\do M\do N\do O\do P\do Q\do R\do S\do T\do U\do V\do W\do X\do Y\do Z}
+\usepackage{microtype}
+
+\definecolor{primary}{RGB}{15, 76, 129}
+\definecolor{accent}{RGB}{217, 119, 6}
+\definecolor{slate}{RGB}{71, 85, 105}
+\definecolor{softbg}{RGB}{244, 247, 251}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=primary,
+  citecolor=primary,
+  urlcolor=primary,
+  pdftitle={İnsansız Hava Araçlarında Yapay Zeka ve Gradyan Tabanlı Hibrit Optimizasyon ile 3B Rota Planlama},
+  pdfauthor={Gradyan Tabanlı Optimizasyon Dersi Araştırma Raporu}
+}
+
+\setlength{\parskip}{6pt plus 2pt minus 1pt}
+\setlength{\parindent}{0pt}
+
+\setlength{\headheight}{14pt}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\color{slate}İHA'larda Yapay Zeka ve Gradyan Tabanlı Hibrit 3B Rota Planlama}
+\fancyhead[R]{\small\color{slate}Optimizasyon Teorisi}
+\fancyfoot[C]{\small\color{slate}\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+\renewcommand{\footrulewidth}{0pt}
+
+\newcommand{\takeaway}[2]{%
+  \vspace{6pt}\noindent\colorbox{softbg}{%
+    \parbox{\dimexpr\linewidth-2\fboxsep\relax}{%
+      \vspace{4pt}\textbf{\color{primary}#1:}\hspace{0.4em}#2\vspace{4pt}%
+    }%
+  }\vspace{6pt}%
+}
+
+\begin{document}
+
+% =====================================================================
+% RAPOR KAPAĞI
+% =====================================================================
+\begin{titlepage}
+\thispagestyle{empty}
+\begin{center}
+  {\Large\bfseries\color{primary} KOCAELİ ÜNİVERSİTESİ}\\[4pt]
+  {\large\color{slate} FEN BİLİMLERİ ENSTİTÜSÜ}\\[2pt]
+  {\large\color{slate} Bilgisayar Mühendisliği Anabilim Dalı}
+
+  \vspace{18mm}
+  \rule{\linewidth}{1.5pt}\\[6mm]
+  {\large\bfseries\color{accent} YÜKSEK LİSANS ARAŞTIRMA RAPORU}\\[4mm]
+  {\Huge\bfseries\color{primary} İnsansız Hava Araçlarında (İHA) Yapay Zeka ve Gradyan Tabanlı Hibrit Optimizasyon Yöntemi ile 3 Boyutlu Rota Planlama}\\[6mm]
+  \rule{\linewidth}{1.5pt}
+
+  \vspace{18mm}
+  \begin{tabularx}{0.85\linewidth}{lX}
+    \textbf{Ders Adı:} & Optimizasyon Teorisi \\[6pt]
+    \textbf{Dönem:} & Güz 2026 \\[6pt]
+    \textbf{Hazırlayan:} & Haluk Can Sarıöz \\[6pt]
+    \textbf{Öğrenci Numarası:} & 255112046 \\[6pt]
+    \textbf{Öğretim Üyesi:} & Prof. Dr. Yaşar Becerikli \\[6pt]
+    \textbf{Teslim Tarihi:} & 9 Aralık 2026 \\
+  \end{tabularx}
+
+  \vfill
+  {\small\color{slate} Kocaeli, Türkiye — 2026}
+\end{center}
+\end{titlepage}
+
+% =====================================================================
+% ÖZET VE İÇİNDEKİLER
+% =====================================================================
+\pagenumbering{roman}
+\begin{abstract}
+İnsansız Hava Araçlarının (İHA) karmaşık, engellerle dolu üç boyutlu (3B) ortamlarda otonom görev icra edebilmesi için çarpışmasız, enerji verimli ve uçuş dinamiğine uygun yörüngelerin üretilmesi kritik bir mühendislik problemidir. Geleneksel gradyan tabanlı optimizasyon yöntemleri (örneğin En Dik İniş, L-BFGS-B veya Sıralı Kuadratik Programlama) pürüzsüz ve hızlı yakınsayan çözümler sunmalarına karşın, konveks olmayan engel alanlarında yerel minimumlara takılma riski taşımaktadır. Buna karşılık, Parçacık Sürü Optimizasyonu (PSO) gibi yapay zeka tabanlı meta-sezgisel yaklaşımlar global arama uzayını başarıyla tarayarak engellerden kaçınan rotalar bulabilmekte; ancak ürettikleri parçalı doğrusal yollar yüksek eğrilik sıçramalarına, keskin köşelere ve aerodinamik açıdan uygulanamaz ani manevralara yol açmaktadır.
+
+Bilgisayar Mühendisliği yüksek lisans perspektifiyle hazırlanan bu çalışmada, iki paradigmanın güçlü yönlerini birleştiren iki aşamalı bir \textbf{Hibrit PSO + Gradyan Tabanlı (L-BFGS-B) B-Spline Optimizasyon} mimarisi algoritmik karmaşıklık, deterministik tekrarlanabilirlik ve sayısal kararlılık eksenlerinde incelenmekte ve uygulanmaktadır. İlk aşamada PSO algoritması ile engellerden güvenli biçimde kaçınan global bir taslak rota oluşturulmakta; ikinci aşamada ise bu taslak kübik B-spline kontrol noktalarına dönüştürülerek L-BFGS-B algoritması ile yol uzunluğu, eğrilik, ivme ve sarsıntı (jerk) maliyetlerini en aza indirecek şekilde pürüzsüzleştirilmektedir. $100\text{ m} \times 100\text{ m} \times 50\text{ m}$ boyutlarındaki 8 engelli 3B benzetim ortamında yapılan deneylerde, salt gradyan yönteminin $-2{,}38\text{ m}$ açıklık ile engele çarptığı, salt PSO'nun $37{,}32^\circ$ keskin dönüş açısı ürettiği; buna karşın önerilen hibrit yöntemin maksimum eğriliği $\%95{,}0$, sarsıntı karesi ortalamasını (jerk$^2$) ise $\%99{,}99$ oranında azaltarak aerodinamik açıdan optimum bir uçuş yörüngesi ürettiği doğrulanmıştır.
+\end{abstract}
+
+\tableofcontents
+
+\section*{Semboller ve Kısaltmalar}
+\addcontentsline{toc}{section}{Semboller ve Kısaltmalar}
+\begin{tabularx}{\linewidth}{lX}
+  \textbf{İHA / UAV} & İnsansız Hava Aracı (Unmanned Aerial Vehicle) \\
+  \textbf{PSO} & Parçacık Sürü Optimizasyonu (Particle Swarm Optimization) \\
+  \textbf{L-BFGS-B} & Sınırlı Bellekli Kutu Kısıtlı Broyden--Fletcher--Goldfarb--Shanno Algoritması \\
+  \textbf{ESDF / SDF} & Öklid İşaretli Uzaklık Alanı (Euclidean Signed Distance Field) \\
+  \textbf{KKT} & Karush--Kuhn--Tucker Optimallik Koşulları \\
+  $\mathbf{p}(t), \mathbf{v}(t), \mathbf{a}(t), \mathbf{j}(t)$ & 3B konum, hız, ivme ve sarsıntı (jerk) vektörleri \\
+  $\kappa(t)$ & Üç boyutlu uzay eğriliği ($\text{m}^{-1}$) \\
+  $\mathbf{Q} \in \mathbb{R}^{M\times 3}$ & Kübik B-spline kontrol noktaları matrisi \\
+  $d_{\text{güv}}$ & Engellere olan minimum güvenli yaklaşma mesafesi ($\text{m}$) \\
+\end{tabularx}
+\newpage
+\pagenumbering{arabic}
+
+% =====================================================================
+% BÖLÜM 1: KONU TANITIMI
+% =====================================================================
+\section{Konu Tanıtımı ve Problemin Tanımı}
+
+İnsansız Hava Araçları (İHA), son on yılda afet müdahalesi, tarımsal izleme, altyapı denetimi, arama-kurtarma ve kentsel hava lojistiği gibi alanlarda vazgeçilmez otonom platformlar haline gelmiştir \cite{beard2012small, eren2024bibliyometrik}. Bu görevlerin büyük bölümü, İHA'nın yüksek binalar, ağaçlık araziler, enerji nakil hatları veya uçuşa yasak bölgeler içeren üç boyutlu (3B) ortamlarda başlangıç noktasından hedef noktasına güvenli ve verimli biçimde ulaşmasını gerektirir. Dolayısıyla 3B rota planlama (path planning) ve yörünge üretimi (trajectory generation), otonom uçuş mimarisinin çekirdek problemlerinden biridir \cite{lavalle2006planning}.
+
+Mühendislik pratiğinde bir İHA rotasından beklenen temel özellikler üç başlıkta toplanabilir:
+\begin{enumerate}
+  \item \textbf{Güvenlik ve Çarpışmadan Kaçınma:} Yörünge, 3B ortamdaki tüm statik ve yarı-statik engellere belirli bir emniyet payı ($d_{\text{güv}}$) bırakarak geçmelidir.
+  \item \textbf{Dinamik ve Aerodinamik Uygulanabilirlik:} İHA'nın fiziksel hız, ivme, tırmanma açısı ve dönüş yarıçapı (eğrilik) sınırları aşılmamalıdır. Keskin köşeler veya süreksiz hız vektörleri, aracın durup yeniden yönlenmesini gerektirir ki bu durum sabit kanatlı İHA'larda fiziksel olarak imkânsız, döner kanatlı (kuadrotor) İHA'larda ise aşırı enerji kaybına ve kontrol kararsızlığına neden olur \cite{mellinger2011minimum}.
+  \item \textbf{Enerji ve Zaman Verimliliği:} Rota uzunluğu ile birlikte kontrol eforunun (ivme ve sarsıntı/jerk integrali) minimize edilmesi, batarya ömrünü ve görev menzilini doğrudan artırır \cite{hri2020mopp}.
+\end{enumerate}
+
+\subsection{Mevcut Yaklaşımların Darboğazları ve Hibrit İhtiyacı}
+
+Literatürde 3B rota planlama problemi ağırlıklı olarak iki ana ekol üzerinden ele alınmaktadır: \emph{gradyan tabanlı sürekli optimizasyon yöntemleri} ve \emph{yapay zeka / meta-sezgisel arama yöntemleri}. Her iki yaklaşımın tek başına kullanıldığında ortaya çıkan yapısal sınırlılıkları Tablo~\ref{tab:paradigmalar}'da özetlenmiştir.
+
+\begin{table}[!htbp]
+  \centering
+  \caption{İHA 3B rota planlamada salt gradyan, salt yapay zeka (PSO) ve hibrit yaklaşımların karşılaştırması.}
+  \label{tab:paradigmalar}
+  \begin{tabularx}{\linewidth}{lXXX}
+    \toprule
+    \textbf{Ölçüt} & \textbf{Salt Gradyan (L-BFGS-B / SQP)} & \textbf{Salt Yapay Zeka (PSO)} & \textbf{Hibrit (PSO + Gradyan)} \\
+    \midrule
+    Global Arama Yeteneği & Zayıf (başlangıç tahminine bağımlı) & Güçlü (popülasyon tabanlı keşif) & Güçlü (PSO global iskeleti kurar) \\
+    Yerel Minimum Riski & Yüksek (engel arkasında takılır) & Düşük (stokastik sıçrama) & Çok Düşük (global havzada başlar) \\
+    Yörünge Pürüzsüzlüğü & Yüksek ($C^2$ / $C^3$ sürekli) & Düşük ($C^0$ parçalı doğrusal) & Yüksek ($C^2$ B-Spline sürekli) \\
+    Aerodinamik Uygunluk & Yüksek (ancak çarpışma riski var) & Düşük (keskin köşeli kırılmalar) & Optimum (düşük eğrilik ve jerk) \\
+    Hesaplama Maliyeti & Düşük (milisaniye–saniye) & Orta (parçacık sayısına bağlı) & Dengeli (iki aşamalı ardışık) \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+Gradyan tabanlı algoritmalar, amaç fonksiyonunun birinci ve ikinci mertebe türev bilgisini kullanarak yerel bir komşuluk içinde çok hızlı yakınsar \cite{nocedal2006numerical}. Ancak engelli bir 3B ortamda çarpışma maliyeti \emph{konveks olmayan} (non-convex) bir yapı sergiler. Başlangıç rotası doğrudan bir engelin içinden veya yanlış tarafından geçirildiğinde, yerel gradyan vektörü rotayı engelden dışarı itmek yerine engelin merkezine ya da bir çıkmaz vadiye hapsedebilir \cite{ratliff2009chomp, zhou2019fast}.
+
+Öte yandan Parçacık Sürü Optimizasyonu (PSO) \cite{kennedy1995pso} gibi sürü zekâsı algoritmaları, türev bilgisine ihtiyaç duymadan çok boyutlu arama uzayında engellerin etrafından dolaşan geçerli bir yol noktası (waypoint) dizisi bulabilir. Ne var ki PSO çıktısı, sonlu sayıda kırılma noktasını birleştiren doğru parçalarından oluşur. Bu kırılma noktalarında teğet vektörü süreksizdir; dolayısıyla araç her köşede sonsuz eğrilik ($\kappa \to \infty$) ve sonsuz ivme talebiyle karşılaşır.
+
+\takeaway{Temel Hipotez}{Bu çalışmada, önce PSO ile engellerden kaçınan global bir taslak rota oluşturulması, ardından bu taslağın kübik B-spline kontrol noktalarına aktarılarak L-BFGS-B gradyan optimizasyonu ile pürüzsüzleştirilmesi önerilmektedir. Böylece yerel minimum tuzağı aşılırken aerodinamik açıdan optimum, enerji verimli bir 3B uçuş yörüngesi elde edilmektedir.}
+
+% =====================================================================
+% BÖLÜM 2: TEORİK ÇERÇEVE VE MATEMATİKSEL MODELLEME
+% =====================================================================
+\section{Teorik Çerçeve ve Matematiksel Modelleme}
+
+\subsection{İHA Kinematik Modeli ve Diferansiyel Düzlük}
+
+Üç boyutlu uzayda bir İHA'nın konumu $\mathbf{p}(t) = [x(t), y(t), z(t)]^\top \in \mathbb{R}^3$ ile tanımlanır. Özellikle dört rotorlu (kuadrotor) İHA'ların doğrusal olmayan 6 serbestlik dereceli (6-DOF) dinamik denklemleri, Mellinger ve Kumar \cite{mellinger2011minimum} tarafından gösterildiği üzere \emph{diferansiyel olarak düz} (differentially flat) bir yapıya sahiptir. Bu özellik sayesinde sistemin tüm durumları (konum, hız, ivme, yalpa/yunuslama açıları) ve kontrol girdileri (toplam itki ve gövde momentleri), yalnızca dört düz çıktının $\boldsymbol{\sigma}(t) = [x(t), y(t), z(t), \psi(t)]^\top$ ve bunların sonlu sayıdaki zaman türevlerinin cebirsel fonksiyonları olarak ifade edilebilir.
+
+Newton-Euler hareket denklemlerine göre $m$ kütleli ve $\mathbf{I} \in \mathbb{R}^{3\times 3}$ atalet tensörüne sahip bir kuadrotorun öteleme ve dönme dinamiği şu şekilde ifade edilir:
+\begin{equation}
+  m\ddot{\mathbf{p}} = -m g \mathbf{e}_3 + T \mathbf{R}\mathbf{e}_3 - \mathbf{f}_{\text{drag}}, \qquad \mathbf{I}\dot{\boldsymbol{\omega}} + \boldsymbol{\omega} \times (\mathbf{I}\boldsymbol{\omega}) = \boldsymbol{\tau}
+\end{equation}
+Burada $T$ toplam rotor itkisini, $\mathbf{R} \in SO(3)$ gövde ekseninden dünya eksenine dönüşüm matrisini, $\boldsymbol{\omega}$ açısal hızı ve $\boldsymbol{\tau}$ ise gövde momentlerini temsil eder. Diferansiyel düzlük sayesinde $\mathbf{R}$'nin üçüncü sütunu olan itki yönü vektörü doğrudan $\mathbf{t} = [\ddot{x}, \ddot{y}, \ddot{z} + g]^\top$ ivme vektöründen ($\mathbf{z}_B = \mathbf{t}/\|\mathbf{t}\|$) hesaplanır; açısal hız $\boldsymbol{\omega}$ üçüncü türev (jerk $\mathbf{j}$) ile, açısal ivme $\dot{\boldsymbol{\omega}}$ ve dolayısıyla motor momentleri $\boldsymbol{\tau}$ ise dördüncü türev olan \emph{snap} ($\mathbf{p}^{(4)}$) ile doğrudan ilişkilidir \cite{mellinger2011minimum}. Bu nedenle uçuş yörüngesinin en az $C^2$ (tercihen $C^3$/$C^4$) sürekli olması fiziksel bir zorunluluktur.
+
+Sabit kanatlı veya döner kanatlı bir İHA'nın 3B uzaydaki uçuş dinamiğini karakterize eden temel geometrik ve kinematik büyüklükler şunlardır:
+\begin{align}
+  \mathbf{v}(t) &= \dot{\mathbf{p}}(t), \qquad \mathbf{a}(t) = \ddot{\mathbf{p}}(t), \qquad \mathbf{j}(t) = \dddot{\mathbf{p}}(t) \\
+  \kappa(t) &= \frac{\|\mathbf{v}(t) \times \mathbf{a}(t)\|}{\|\mathbf{v}(t)\|^3} \label{eq:curvature}
+\end{align}
+Burada $\mathbf{v}(t)$ hız vektörünü, $\mathbf{a}(t)$ ivme vektörünü, $\mathbf{j}(t)$ sarsıntı (jerk) vektörünü ve $\kappa(t)$ ise 3B uzay eğriliğini göstermektedir. Eğrilik $\kappa(t)$, dönüş yarıçapının tersi ($R = 1/\kappa$) olup aracın yanal ivme ve yatış (bank) açısı limitleriyle doğrudan ilişkilidir. Fiziksel bir uçuşun güvenli olabilmesi için şu kinematik kısıtların sağlanması gerekir:
+\begin{equation}
+  \|\mathbf{v}(t)\| \le v_{\max}, \qquad \|\mathbf{a}(t)\| \le a_{\max}, \qquad \kappa(t) \le \kappa_{\max}, \qquad z_{\min} \le z(t) \le z_{\max}
+\end{equation}
+
+\takeaway{Sezgisel Anlamı (Diferansiyel Düzlük)}{Bir kuadrotorun havada yan yatması, dönmesi ve hızlanması birbirine bağlı karmaşık denklemler içerir. Diferansiyel düzlük özelliği sayesinde, aracın sadece 3B konumunu $(x,y,z)$ ve yönelimini ($\psi$) zamanın pürüzsüz bir fonksiyonu olarak planlamak yeterlidir; gerekli tüm motor itkileri ve eğim açıları bu eğrinin türevlerinden otomatik olarak hesaplanır.}
+
+\subsection{3 Boyutlu Çevre ve Engel Uzayı Temsili}
+
+Çalışma alanı $\mathcal{W} \subset \mathbb{R}^3$, başlangıç noktası $\mathbf{p}_{\text{baş}}$, hedef noktası $\mathbf{p}_{\text{hedef}}$ ve $K$ adet engelden oluşan $\mathcal{O} = \bigcup_{k=1}^{K} \mathcal{O}_k$ kümesini içerir. Kentsel veya engebeli arazi senaryolarında binalar ve tepeler, merkezi $(c_{x,k}, c_{y,k})$, yarıçapı $r_k$ ve yüksekliği $h_k$ olan 3B silindirik prizmalarla modellenebilir. Yörünge üzerindeki herhangi bir $\mathbf{p} = [x, y, z]^\top$ noktası için $k$-ıncı engele olan işaretli en kısa mesafe (Signed Distance Field — SDF) şu şekilde tanımlanır:
+\begin{equation}
+  d_{\text{xy},k}(\mathbf{p}) = \sqrt{(x - c_{x,k})^2 + (y - c_{y,k})^2} - r_k
+\end{equation}
+\begin{equation}
+  d_k(\mathbf{p}) =
+  \begin{cases}
+    d_{\text{xy},k}(\mathbf{p}), & z \le h_k \\
+    \sqrt{\max(d_{\text{xy},k}(\mathbf{p}), 0)^2 + (z - h_k)^2}, & z > h_k
+  \end{cases}
+\end{equation}
+Noktanın tüm engellere olan minimum açıklığı ise $d(\mathbf{p}) = \min_{k=1,\dots,K} d_k(\mathbf{p})$ biçiminde hesaplanır. Gradyan tabanlı optimizasyonda $\max(0, \cdot)$ fonksiyonunun $0$ noktasındaki türevsizliğini gidermek amacıyla, $k_s > 0$ keskinlik parametresiyle \emph{düzgünleştirilmiş soft-plus} (smooth hinge) engel ceza fonksiyonu kullanılır:
+\begin{equation}
+  \phi_{\text{obs}}(\mathbf{p}) = \left[\frac{1}{k_s}\ln\!\left(1 + \exp\bigl(k_s (d_{\text{güv}} - d(\mathbf{p}))\bigr)\right)\right]^2
+  \label{eq:softplus}
+\end{equation}
+Denklem~\eqref{eq:softplus}, her noktada $C^\infty$ türevlenebilir olduğundan L-BFGS-B gibi gradyan çözücülerine kararlı ve pürüzsüz bir itme gradyanı ($\nabla \phi_{\text{obs}}$) sağlar \cite{zhou2020ego}.
+
+\subsection{Çok Amaçlı Maliyet (Amaç) Fonksiyonu}
+
+Hibrit modelin ikinci aşamasında optimize edilen bileşik amaç fonksiyonu $J(\mathbf{Q})$, dört temel mühendislik hedefinin ağırlıklı toplamı olarak formüle edilmiştir:
+\begin{equation}
+  \min_{\mathbf{Q}} \; J(\mathbf{Q}) = w_{\text{len}} J_{\text{uzunluk}}(\mathbf{Q}) + w_{\text{smooth}} J_{\text{pürüzsüzlük}}(\mathbf{Q}) + w_{\text{obs}} J_{\text{engel}}(\mathbf{Q}) + w_{\kappa} J_{\text{eğrilik}}(\mathbf{Q})
+  \label{eq:total_cost}
+\end{equation}
+Burada $\mathbf{Q} \in \mathbb{R}^{M \times 3}$, B-spline kontrol noktaları matrisidir. Alt maliyet terimleri sırasıyla şöyledir:
+\begin{itemize}
+  \item \textbf{Yol Uzunluğu Maliyeti ($J_{\text{uzunluk}}$):} Toplam uçuş mesafesini ve süresini en aza indirir:
+  \begin{equation}
+    J_{\text{uzunluk}}(\mathbf{Q}) = \sum_{i=1}^{N-1} \|\mathbf{p}(u_{i+1}) - \mathbf{p}(u_i)\|_2
+  \end{equation}
+  \item \textbf{Pürüzsüzlük ve Enerji Maliyeti ($J_{\text{pürüzsüzlük}}$):} İvme ve sarsıntı (jerk) karelerinin ortalamasını cezalandırarak ani motor itki değişimlerini ve aerodinamik sürüklenme kayıplarını azaltır \cite{mellinger2011minimum, ding2019efficient}:
+  \begin{equation}
+    J_{\text{pürüzsüzlük}}(\mathbf{Q}) = \frac{1}{N} \sum_{i=1}^{N} \left( \alpha_a \|\mathbf{a}(u_i)\|_2^2 + \alpha_j \|\mathbf{j}(u_i)\|_2^2 \right)
+  \end{equation}
+  \item \textbf{Engel Kaçınma Maliyeti ($J_{\text{engel}}$):} Denklem~\eqref{eq:softplus} üzerinden $J_{\text{engel}}(\mathbf{Q}) = \sum_{i=1}^{N} \phi_{\text{obs}}(\mathbf{p}(u_i))$ olarak tanımlanır.
+  \item \textbf{Eğrilik Maliyeti ($J_{\text{eğrilik}}$):} Denklem~\eqref{eq:curvature} ile verilen 3B eğriliğin karesini ($N^{-1}\sum_{i=1}^N \kappa(u_i)^2$) minimize ederek İHA'nın keskin dönüşlerden kaçınmasını garanti eder.
+\end{itemize}
+
+\subsection{Amaç Fonksiyonunun Analitik Gradyan Türetimi}
+
+Gradyan tabanlı optimizasyonun yüksek verimlilikle çalışabilmesi için toplam maliyetin kontrol noktaları matrisi $\mathbf{Q} \in \mathbb{R}^{M \times 3}$'e göre gradyanı $\nabla_{\mathbf{Q}} J$ zincir kuralı ile kapalı formda ifade edilebilir. Doğrusal B-spline matris gösterimi ($\mathbf{P} = \mathbf{B}\mathbf{Q}$, $\mathbf{A} = \mathbf{B}''\mathbf{Q}$, $\mathbf{J} = \mathbf{B}'''\mathbf{Q}$) kullanıldığında pürüzsüzlük teriminin gradyanı doğrudan ikinci ve üçüncü türev matrislerinin kuadratik formu olarak yazılır:
+\begin{equation}
+  \nabla_{\mathbf{Q}} J_{\text{pürüzsüzlük}} = \frac{2}{N} \left( \alpha_a (\mathbf{B}'')^\top \mathbf{B}'' + \alpha_j (\mathbf{B}''')^\top \mathbf{B}''' \right) \mathbf{Q}
+\end{equation}
+Engel kaçınma terimi için ise her bir örnekleme noktası $\mathbf{p}_i = \mathbf{B}_{i,:}\mathbf{Q}$ üzerindeki yerel itme gradyanı hesaplanır. $s_i = d_{\text{güv}} - d(\mathbf{p}_i)$ olmak üzere soft-plus fonksiyonunun türevi sigmoid fonksiyonuna $\sigma(k_s s_i) = (1 + e^{-k_s s_i})^{-1}$ dönüşür:
+\begin{equation}
+  \frac{\partial \phi_{\text{obs}}(\mathbf{p}_i)}{\partial \mathbf{p}_i} = -2\,\text{softplus}_{k_s}(s_i)\,\sigma(k_s s_i)\,\nabla_{\mathbf{p}} d(\mathbf{p}_i)
+\end{equation}
+Elde edilen $\mathbf{G}_{\text{obs}} \in \mathbb{R}^{N \times 3}$ matrisi, B-spline baz matrisinin devriği üzerinden kontrol noktalarına geri yayılır: $\nabla_{\mathbf{Q}} J_{\text{engel}} = \mathbf{B}^\top \mathbf{G}_{\text{obs}}$. Bu matris çarpımı yapısı, otomatik türev veya sonlu farklara kıyasla gradyan değerlendirme maliyetini ciddi ölçüde düşürür \cite{zhou2019fast, zhou2020ego}.
+
+% =====================================================================
+% BÖLÜM 3: YÖNTEMLER VE ALGORİTMALAR
+% =====================================================================
+\section{Yöntemler ve Optimizasyon Algoritmaları}
+
+\takeaway{Özetle Neden İki Aşama?}{Sadece gradyan yöntemi kullanmak, sisli bir vadide yalnızca ayağının altındaki eğime bakarak yürümeye benzer; ilk duvarın arkasında sıkışıp kalırsınız. Sadece PSO kullanmak ise helikopterle engellerin üzerinden zikzak çizerek geçmeye benzer; hedefe ulaşırsınız ama keskin dönüşler yüzünden araç sarsılır ve çok enerji harcar. Hibrit yöntem önce PSO ile engellerin etrafından açık bir koridor bulur, sonra gradyan ile bu koridoru otoyol virajı gibi pürüzsüzleştirir.}
+
+\subsection{Aşama 1: Parçacık Sürü Optimizasyonu (PSO) ile Global Taslak Arama}
+
+Parçacık Sürü Optimizasyonu (PSO), 1995 yılında Kennedy ve Eberhart \cite{kennedy1995pso} tarafından kuş ve balık sürülerinin kolektif besin arama davranışlarından esinlenerek geliştirilmiş popülasyon tabanlı bir meta-sezgisel algoritmadır. 3B rota planlamada her bir $i$-inci parçacık, başlangıç ve hedef arasında yer alan $n_{\text{wp}}$ adet ara yol noktasının koordinatlarını içeren $D = 3 n_{\text{wp}}$ boyutlu bir vektör olarak kodlanır:
+\begin{equation}
+  \mathbf{x}_i = \left[x_{i,1}, y_{i,1}, z_{i,1}, \dots, x_{i,n_{\text{wp}}}, y_{i,n_{\text{wp}}}, z_{i,n_{\text{wp}}}\right]^\top \in \mathbb{R}^{3n_{\text{wp}}}
+\end{equation}
+$t$-inci iterasyonda her parçacığın hız vektörü $\mathbf{v}_i^{(t)}$ ve konum vektörü $\mathbf{x}_i^{(t)}$ aşağıdaki kurallarla güncellenir:
+\begin{align}
+  \mathbf{v}_i^{(t+1)} &= w(t)\,\mathbf{v}_i^{(t)} + c_1 r_1 \bigl(\mathbf{p}_{\text{best},i}^{(t)} - \mathbf{x}_i^{(t)}\bigr) + c_2 r_2 \bigl(\mathbf{g}_{\text{best}}^{(t)} - \mathbf{x}_i^{(t)}\bigr) \\
+  \mathbf{x}_i^{(t+1)} &= \mathbf{x}_i^{(t)} + \mathbf{v}_i^{(t+1)}
+\end{align}
+Burada $\mathbf{p}_{\text{best},i}^{(t)}$ parçacığın kendi en iyi konumunu, $\mathbf{g}_{\text{best}}^{(t)}$ sürünün küresel en iyi konumunu, $c_1$ ve $c_2$ sırasıyla bilişsel ve sosyal öğrenme katsayılarını, $r_1, r_2 \sim U(0,1)$ ise rastgele sayıları temsil eder. Keşif (exploration) ve sömürü (exploitation) dengesini sağlamak amacıyla atalet ağırlığı $w(t)$, iterasyon boyunca $w_{\max}=0{,}9$'dan $w_{\min}=0{,}4$'e doğrusal olarak azaltılır \cite{rao2019engineering}.
+
+\subsection{Aşama 2: Gradyan Tabanlı Optimizasyon Teorisi ve L-BFGS-B}
+
+Gradyan tabanlı optimizasyon, sürekli ve türevlenebilir bir $f(\mathbf{x}): \mathbb{R}^n \to \mathbb{R}$ fonksiyonunun yerel minimumunu bulmak için fonksiyonun gradyanı $\nabla f(\mathbf{x})$ ve (varsa) Hessian matrisi $\nabla^2 f(\mathbf{x})$ bilgisini kullanır \cite{boyd2004convex}. Kısıtsız bir problemde birinci mertebe zorunlu optimallik koşulu $\nabla f(\mathbf{x}^*) = \mathbf{0}$ iken, kutu kısıtlı ($\mathbf{l} \le \mathbf{x} \le \mathbf{u}$, eşitsizlik kısıtları $g_j(\mathbf{x}) \le 0$) problemlerde Lagrangian fonksiyonu $\mathcal{L}(\mathbf{x}, \boldsymbol{\mu}) = f(\mathbf{x}) + \sum_j \mu_j g_j(\mathbf{x})$ üzerinden Karush--Kuhn--Tucker (KKT) birinci mertebe zorunlu koşulları geçerlidir \cite{nocedal2006numerical, boyd2004convex}:
+\begin{equation}
+  \nabla_{\mathbf{x}} \mathcal{L}(\mathbf{x}^*, \boldsymbol{\mu}^*) = \mathbf{0}, \qquad \mu_j^* \ge 0, \qquad g_j(\mathbf{x}^*) \le 0, \qquad \mu_j^* g_j(\mathbf{x}^*) = 0 \; (\forall j)
+\end{equation}
+Burada $\mu_j^* g_j(\mathbf{x}^*) = 0$ tamamlayıcı gevşeklik (complementary slackness) koşulu, yalnızca uçuş koridoru veya irtifa sınırına ($z = z_{\min}$ veya $z = z_{\max}$) dayanan aktif kontrol noktalarında Lagrange çarpanlarının sıfırdan farklı olabileceğini ifade eder.
+
+\subsubsection{En Dik İnişten Yarı-Newton (Quasi-Newton) Yöntemlerine}
+En dik iniş (Steepest Descent) yöntemi $\mathbf{x}_{k+1} = \mathbf{x}_k - \alpha_k \nabla f(\mathbf{x}_k)$ güncellemesini kullanır; ancak yüksek boyutlu ve kötü koşullandırılmış (ill-conditioned) yörünge optimizasyonu problemlerinde zikzak çizerek yavaş yakınsar. Newton yöntemi $\mathbf{x}_{k+1} = \mathbf{x}_k - [\nabla^2 f(\mathbf{x}_k)]^{-1} \nabla f(\mathbf{x}_k)$ ile kuadratik yakınsama sağlasa da her adımda $O(n^2)$ boyutunda Hessian hesaplamak ve $O(n^3)$ maliyetle tersini almak gerçek zamanlı İHA uygulamaları için pahalıdır.
+
+Bu darboğazı aşmak için \textbf{BFGS} ve özellikle büyük ölçekli problemlerde \textbf{Sınırlı Bellekli BFGS (L-BFGS / L-BFGS-B)} algoritmaları geliştirilmiştir \cite{liu1989lbfgs, nocedal2006numerical}. L-BFGS, tam $n \times n$ ters Hessian yaklaşımı $H_k$'yı saklamak yerine yalnızca son $m$ (genellikle $m \in [5, 20]$) adıma ait konum ve gradyan fark vektörlerini depolar:
+\begin{equation}
+  \mathbf{s}_k = \mathbf{x}_{k+1} - \mathbf{x}_k, \qquad \mathbf{y}_k = \nabla f(\mathbf{x}_{k+1}) - \nabla f(\mathbf{x}_k), \qquad \rho_k = \frac{1}{\mathbf{y}_k^\top \mathbf{s}_k}
+\end{equation}
+Arama yönü $\mathbf{d}_k = -H_k \nabla f(\mathbf{x}_k)$, açık bir matris çarpımı yapılmadan $O(mn)$ karmaşıklığındaki \emph{iki-döngülü özyineleme} (two-loop recursion) ile hesaplanır. Kutu kısıtlı \textbf{L-BFGS-B} varyantı ise her iterasyonda genelleştirilmiş Cauchy noktasını bularak aktif kısıt kümesini belirler ve ardından alt uzay minimizasyonu uygular. Böylece İHA'nın irtifa ($z_{\min} \le z \le z_{\max}$) ve uçuş koridoru sınırları doğrudan korunur.
+
+L-BFGS-B'de adım büyüklüğü $\alpha_k > 0$, küresel yakınsamayı ve pozitif tanımlı eğrilik koşulunu ($\mathbf{y}_k^\top \mathbf{s}_k > 0$) korumak için \emph{güçlü Wolfe koşulları} ile seçilir \cite{nocedal2006numerical}:
+\begin{align}
+  f(\mathbf{x}_k + \alpha_k \mathbf{d}_k) &\le f(\mathbf{x}_k) + c_1 \alpha_k \nabla f(\mathbf{x}_k)^\top \mathbf{d}_k \quad (\text{Armijo yeterli azalma}) \\
+  \bigl|\nabla f(\mathbf{x}_k + \alpha_k \mathbf{d}_k)^\top \mathbf{d}_k\bigr| &\le c_2 \bigl|\nabla f(\mathbf{x}_k)^\top \mathbf{d}_k\bigr| \quad (\text{Eğrilik koşulu},\; 0 < c_1 < c_2 < 1)
+\end{align}
+Karmaşıklık açısından Aşama 1 (PSO) $O(I_{\text{pso}} \cdot N_p \cdot N_s)$ maliyetle global koridoru tararken, Aşama 2 (L-BFGS-B) yalnızca $m$ geçmiş vektörü saklayarak iterasyon başına $O(mn + N_s M)$ işlem yapar; burada $n = 3(M-2)$ karar değişkeni sayısıdır.
+
+\subsection{B-Spline Eğri Parametrizasyonu}
+
+Gradyan optimizasyonunun doğrudan ayrık noktalara uygulanması yerine, yörüngenin $p=3$ dereceli (kübik) \emph{kenetli B-spline} (clamped B-spline) eğrisi olarak temsil edilmesi hem $C^2$ sürekliliğini garanti eder hem de karar değişkeni sayısını düşük tutar \cite{zhou2019fast, ding2019efficient}. $M$ adet kontrol noktası $\mathbf{Q}_0, \dots, \mathbf{Q}_{M-1} \in \mathbb{R}^3$ ve düğüm vektörü $\mathbf{U} = [u_0, u_1, \dots, u_{M+p}]$ için eğri denklemi şöyledir:
+\begin{equation}
+  \mathbf{p}(u) = \sum_{j=0}^{M-1} N_{j,p}(u)\,\mathbf{Q}_j, \qquad u \in [0, 1]
+\end{equation}
+Burada $N_{j,p}(u)$ temel fonksiyonları Cox-de Boor özyinelemesi ile tanımlanır. B-spline eğrilerinin İHA rota planlamasındaki iki kritik avantajı vardır:
+\begin{enumerate}
+  \item \textbf{Dışbükey Zarf (Convex Hull) Özelliği:} Eğrinin herhangi bir parçası, yalnızca ilgili $p+1$ ardışık kontrol noktasının oluşturduğu dışbükey zarfın içinde kalır; bu durum hız ve ivme sınırlarının kontrol noktaları üzerinden denetlenmesini kolaylaştırır.
+  \item \textbf{Doğrusal Matris Gösterimi:} Sabit düğüm vektörü için örnekleme noktalarındaki konum, hız, ivme ve sarsıntı vektörleri tek birer önceden hesaplanmış matris çarpımıyla ($\mathbf{P} = \mathbf{B}\mathbf{Q}$, $\mathbf{V} = \mathbf{B}'\mathbf{Q}$, $\mathbf{A} = \mathbf{B}''\mathbf{Q}$, $\mathbf{J} = \mathbf{B}'''\mathbf{Q}$) elde edilir; bu da gradyan değerlendirme hızını katbekat artırır.
+\end{enumerate}
+
+\subsection{Önerilen Hibrit PSO + L-BFGS-B Mimarisi}
+
+Şekil~\ref{fig:hybrid_arch}, önerilen hibrit rota planlayıcının bilgi akışını göstermektedir. Aşama 1'de PSO, engellerin etrafından dolaşan çarpışmasız bir taslak çokgen (polyline) üretir. Ara katmanda bu çokgen boyunca eşit yay uzunluklu $M=20$ adet kontrol noktası örneklenerek kübik B-spline başlangıç matrisi $\mathbf{Q}^{(0)}$ oluşturulur. Aşama 2'de ise başlangıç ($\mathbf{Q}_0 = \mathbf{p}_{\text{baş}}$) ve bitiş ($\mathbf{Q}_{M-1} = \mathbf{p}_{\text{hedef}}$) kontrol noktaları sabitlenerek kalan $3(M-2) = 54$ karar değişkeni üzerinde L-BFGS-B çalıştırılır.
+
+\begin{figure}[!htbp]
+\centering
+\begin{tikzpicture}[
+  node distance=7mm and 8mm,
+  box/.style={rectangle, rounded corners=4pt, draw=primary, fill=softbg, thick, minimum width=30mm, minimum height=11mm, align=center, font=\small},
+  stage/.style={rectangle, rounded corners=4pt, draw=accent, fill=accent!10, thick, minimum width=34mm, minimum height=12mm, align=center, font=\small\bfseries},
+  arr/.style={-{Stealth[length=2.5mm]}, thick, color=primary}
+]
+  \node[box] (env) {3B Harita ve Kısıtlar\\($\mathbf{p}_{\text{baş}}, \mathbf{p}_{\text{hedef}}, \mathcal{O}$)};
+  \node[stage, right=of env] (pso) {Aşama 1: PSO\\Global Taslak Arama};
+  \node[box, right=of pso] (interp) {B-Spline Kontrol\\Noktası Örnekleme ($\mathbf{Q}^{(0)}$)};
+  \node[stage, below=10mm of interp] (grad) {Aşama 2: L-BFGS-B\\Gradyan Pürüzsüzleştirme};
+  \node[box, left=of grad] (check) {Kinematik ve Engel\\Kontrolü ($d \ge d_{\text{güv}}$)};
+  \node[box, left=of check] (out) {Optimum $C^2$ 3B\\Uçuş Yörüngesi $\mathbf{p}(u)$};
+
+  \draw[arr] (env) -- (pso);
+  \draw[arr] (pso) -- (interp);
+  \draw[arr] (interp) -- (grad);
+  \draw[arr] (grad) -- (check);
+  \draw[arr] (check) -- (out);
+\end{tikzpicture}
+\caption{Önerilen iki aşamalı hibrit (PSO + Gradyan Tabanlı L-BFGS-B) 3B rota planlama mimarisi.}
+\label{fig:hybrid_arch}
+\end{figure}
+
+\begin{table}[!htbp]
+  \centering
+  \caption{Algoritma 1: İki Aşamalı Hibrit PSO + L-BFGS-B B-Spline 3B Rota Planlama Sözde Kodu.}
+  \label{tab:algo_pseudocode}
+  \begin{tabularx}{\linewidth}{rX}
+    \toprule
+    \textbf{Adım} & \textbf{İşlem} \\
+    \midrule
+    1 & \textbf{Girdi:} $\mathbf{p}_{\text{baş}}, \mathbf{p}_{\text{hedef}}, \mathcal{O}, d_{\text{güv}}, N_p, I_{\text{pso}}, M, I_{\text{grad}}$. \\
+    2 & \textbf{Aşama 1 (Global PSO):} $N_p$ parçacığı $[\mathbf{l}, \mathbf{u}]$ sınırları içinde başlat; $\mathbf{p}_{\text{best}, i}$ ve $\mathbf{g}_{\text{best}}$ değerlerini hesapla. \\
+    3 & $t = 1 \dots I_{\text{pso}}$ için $w(t)$'yi azaltarak hız ve konumları güncelle; engel ve dönme açısı cezalı amaç fonksiyonunu değerlendir. \\
+    4 & \textbf{Ara Katman (Parametrizasyon):} En iyi taslak rotayı $\mathbf{g}_{\text{best}}$ üzerinden eşit yay uzunluğuyla $M$ adet kontrol noktasına ($\mathbf{Q}^{(0)}$) örnekle; kübik B-spline matrislerini ($\mathbf{B}, \mathbf{B}', \mathbf{B}'', \mathbf{B}'''$) oluştur. \\
+    5 & \textbf{Aşama 2 (Yerel L-BFGS-B):} $\mathbf{Q}_0 = \mathbf{p}_{\text{baş}}$ ve $\mathbf{Q}_{M-1} = \mathbf{p}_{\text{hedef}}$ sabit tutularak iç kontrol noktaları üzerinde Denklem~\eqref{eq:total_cost} maliyetini Wolfe çizgi aramasıyla minimize et. \\
+    6 & \textbf{Çıktı:} Çarpışmasız, $C^2$ sürekli optimum 3B yörünge $\mathbf{p}^*(u) = \mathbf{B}\mathbf{Q}^*$. \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+% =====================================================================
+% BÖLÜM 4: UYGULAMA ANLATIMI (BENZETİM VE DONANIM)
+% =====================================================================
+\section{Uygulama Anlatımı: Sayısal Benzetim ve Donanım Entegrasyonu}
+
+\subsection{Benzetim Senaryosu ve Parametreler}
+
+Önerilen hibrit yöntemin etkinliğini doğrulamak amacıyla Python (NumPy, SciPy, Matplotlib) ortamında $100\text{ m} \times 100\text{ m} \times 50\text{ m}$ boyutlarında yoğun engelli bir 3B uçuş sahası oluşturulmuştur. İHA'nın başlangıç konumu $\mathbf{p}_{\text{baş}} = (5, 5, 8)\text{ m}$, hedef konumu ise $\mathbf{p}_{\text{hedef}} = (95, 95, 32)\text{ m}$ olarak belirlenmiştir. Sahada yükseklikleri $35\text{ m}$ ile $48\text{ m}$, yarıçapları ise $8{,}0\text{ m}$ ile $11{,}0\text{ m}$ arasında değişen 8 adet 3B silindirik engel yerleştirilmiş; minimum güvenli açıklık $d_{\text{güv}} = 3{,}0\text{ m}$ ve uçuş irtifa sınırları $z \in [3, 48]\text{ m}$ olarak tanımlanmıştır.
+
+Aynı sahada üç farklı yöntem koşturularak karşılaştırılmıştır:
+\begin{enumerate}
+  \item \textbf{Salt Gradyan (L-BFGS-B):} Başlangıç-hedef arasındaki düz hat üzerinden başlatılan yerel B-spline gradyan optimizasyonu ($M=20$ kontrol noktası, en fazla $130$ iterasyon).
+  \item \textbf{Salt Yapay Zeka (PSO):} $n_{\text{wp}} = 6$ ara yol noktası ($D=18$ boyut), $60$ parçacık ve $120$ iterasyon.
+  \item \textbf{Hibrit Model (PSO + L-BFGS-B):} PSO'dan elde edilen çarpışmasız taslağın $M=20$ kübik B-spline kontrol noktasına aktarılıp L-BFGS-B ile pürüzsüzleştirilmesi.
+\end{enumerate}
+
+Benzetimde kullanılan tüm hiperparametreler ve ağırlık katsayıları Tablo~\ref{tab:sim_params}'te verilmiştir.
+
+\begin{table}[!htbp]
+  \centering
+  \caption{Sayısal benzetim ortamı ve hibrit optimizasyon hiperparametreleri.}
+  \label{tab:sim_params}
+  \begin{tabularx}{\linewidth}{llX}
+    \toprule
+    \textbf{Kategori} & \textbf{Parametre} & \textbf{Değer ve Açıklama} \\
+    \midrule
+    Çevre & Saha Boyutu / Engeller & $100 \times 100 \times 50\text{ m}$; 8 adet 3B silindirik engel \\
+    Güvenlik & $d_{\text{güv}}$, $[z_{\min}, z_{\max}]$ & $3{,}0\text{ m}$ emniyet payı; $[3{,}0,\; 48{,}0]\text{ m}$ irtifa sınırı \\
+    PSO (Aşama 1) & $N_p, I_{\text{pso}}, n_{\text{wp}}$ & $60$ parçacık, $120$ iterasyon, $6$ ara yol noktası ($18$ değişken) \\
+    PSO Katsayıları & $w, c_1, c_2$ & $w: 0{,}9 \to 0{,}4$ doğrusal azalan; $c_1 = c_2 = 1{,}7$ \\
+    B-Spline & $p, M, N$ & Derece $p=3$ (kübik), $M=20$ kontrol noktası, $N=150$ örnek \\
+    L-BFGS-B (Aşama 2) & $I_{\text{grad}}, \text{ftol}, \text{gtol}$ & En fazla $130$ iterasyon; $\text{ftol}=10^{-7}$, $\text{gtol}=10^{-5}$ \\
+    Amaç Ağırlıkları & $w_{\text{obs}}, w_{\kappa}, k_s$ & $w_{\text{obs}}=28{,}0$, $w_{\kappa}=55{,}0$, soft-plus keskinliği $k_s=3{,}5$ \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\subsection{Karşılaştırmalı Benzetim Sonuçları}
+
+Benzetim sonucunda elde edilen 3B yörüngeler Şekil~\ref{fig:3d_traj}'da, yatay ($X$-$Y$) ve dikey ($Z$) iz düşümler ise Şekil~\ref{fig:xy_z}'de sunulmuştur.
+
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=0.92\linewidth]{fig1_3d_trajectories.png}
+  \caption{3B engel ortamında Salt Gradyan, Salt PSO ve Hibrit (PSO + L-BFGS-B) yöntemlerinin ürettiği uçuş rotalarının perspektif görünümü.}
+  \label{fig:3d_traj}
+\end{figure}
+
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=\linewidth]{fig2_top_and_altitude.png}
+  \caption{(a) Yatay düzlem ($X$-$Y$) iz düşümü ve engel güvenlik çemberleri; (b) normalize rota ilerlemesine göre dikey irtifa profili.}
+  \label{fig:xy_z}
+\end{figure}
+
+Şekil~\ref{fig:3d_traj} ve Şekil~\ref{fig:xy_z}(a) incelendiğinde, düz hattan başlatılan \textbf{Salt Gradyan} yönteminin ortadaki büyük engellerin oluşturduğu yerel minimum çukuruna sıkıştığı ve $-2{,}38\text{ m}$ açıklık ile engelin içinden geçtiği (çarpışma gerçekleştiği) açıkça görülmektedir. Buna karşılık \textbf{Salt PSO}, engellerin etrafından güvenle dolaşarak $+3{,}00\text{ m}$ minimum açıklığı sağlamış ancak ara yol noktalarında $37{,}32^\circ$'ye varan keskin köşeler üretmiştir. \textbf{Hibrit yöntem} ise PSO'nun bulduğu güvenli koridoru koruyarak ($+2{,}89\text{ m}$ açıklık) tüm keskin kırılmaları ortadan kaldırmış ve hem yatayda hem dikeyde akıcı bir B-spline yörüngesi üretmiştir.
+
+Yörüngelerin kinematik ve dinamik kalitesi Şekil~\ref{fig:curv_smooth} ve Şekil~\ref{fig:conv_metrics}'te nicel olarak karşılaştırılmaktadır. Tüm sayısal ölçütler Tablo~\ref{tab:sim_results}'te özetlenmiştir.
+
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=\linewidth]{fig3_curvature_and_smoothness.png}
+  \caption{(a) Rota boyunca 3B eğrilik $\kappa$ profili; (b) kinematik ivme büyüklüğü sürekliliği.}
+  \label{fig:curv_smooth}
+\end{figure}
+
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=\linewidth]{fig4_convergence_and_metrics.png}
+  \caption{(a) İki aşamalı hibrit yakınsama eğrisi (Aşama 1: PSO, Aşama 2: L-BFGS-B); (b) Salt PSO'ya göre dinamik performans iyileşmesi.}
+  \label{fig:conv_metrics}
+\end{figure}
+
+\begin{table}[!htbp]
+  \centering
+  \caption{3B engel ortamında üç yöntemin nicel performans karşılaştırması.}
+  \label{tab:sim_results}
+  \resizebox{\linewidth}{!}{%
+  \begin{tabular}{lrrrrr}
+    \toprule
+    \textbf{Yöntem} & \textbf{Rota Uz. (m)} & \textbf{Min. Açıklık (m)} & \textbf{Maks. Dönüş ($^\circ$)} & \textbf{Maks. Eğrilik ($\text{m}^{-1}$)} & \textbf{Jerk$^2$ Ort.} \\
+    \midrule
+    Salt Gradyan (L-BFGS-B) & 142,40 & \textbf{-2,38 (Çarpışma)} & 3,38 & 0,0876 & $2{,}31 \times 10^7$ \\
+    Salt Yapay Zeka (PSO) & 154,13 & +3,00 (Güvenli) & 37,32 & 0,4324 & $1{,}05 \times 10^{10}$ \\
+    \textbf{Hibrit (PSO + L-BFGS-B)} & \textbf{150,86} & \textbf{+2,89 (Güvenli)} & \textbf{1,09} & \textbf{0,0218} & $\mathbf{3{,}84 \times 10^5}$ \\
+    \bottomrule
+  \end{tabular}}
+\end{table}
+
+Tablo~\ref{tab:sim_results}'e göre hibrit model, Salt PSO'ya kıyasla rota uzunluğunu $\%2{,}12$ ($154{,}13\text{ m} \to 150{,}86\text{ m}$) kısaltmakla kalmamış; maksimum dönüş açısını $\%97{,}1$ ($37{,}32^\circ \to 1{,}09^\circ$), maksimum eğriliği $\%95{,}0$ ($0{,}4324 \to 0{,}0218\text{ m}^{-1}$), ivme RMS değerini $\%75{,}8$ ($1107{,}99 \to 267{,}66$) ve enerji/kontrol eforunun doğrudan göstergesi olan ortalama kare sarsıntıyı (jerk$^2$) $\%99{,}99$ oranında düşürmüştür. Toplam hesaplama süresi Python ortamında $2{,}277\text{ s}$ (PSO: $1{,}059\text{ s}$, L-BFGS-B: $1{,}218\text{ s}$) olarak ölçülmüştür.
+
+\subsection{Gerçek Zamanlı Donanım ve Otopilot Entegrasyon Mimarisi}
+
+Önerilen hibrit algoritmanın gerçek bir İHA platformuna (örneğin 450 mm sınıfı bir kuadrotor veya otonom sabit kanatlı platform) entegre edilmesi için standart \emph{Eşlik Bilgisayarı (Companion Computer) + Uçuş Kontrolcüsü} çift katmanlı mimarisi uygulanır (Şekil~\ref{fig:hardware_arch}).
+
+\begin{figure}[!htbp]
+\centering
+\begin{tikzpicture}[
+  scale=0.92, transform shape,
+  node distance=13mm and 18mm,
+  hw/.style={rectangle, rounded corners=3pt, draw=primary, fill=softbg, thick, minimum width=34mm, minimum height=12mm, align=center, font=\small},
+  fc/.style={rectangle, rounded corners=3pt, draw=accent, fill=accent!10, thick, minimum width=34mm, minimum height=12mm, align=center, font=\small},
+  arr/.style={-{Stealth[length=2.2mm]}, thick, color=slate}
+]
+  \node[hw] (sens) {Algılayıcılar\\(Stereo Kamera / LiDAR)};
+  \node[hw, right=of sens] (comp) {Eşlik Bilgisayarı\\(Jetson Orin Nano, ROS 2)};
+  \node[fc, right=of comp] (px4) {Uçuş Kontrolcüsü\\(Pixhawk 6X / PX4)};
+  \node[hw, below=of comp] (imu) {Durum Kestirimi\\(IMU + GNSS + VIO EKF2)};
+  \node[hw, below=of px4] (act) {Eyleyiciler\\(ESC + Fırçasız Motorlar)};
+
+  \draw[arr] (sens) -- node[above=2pt, font=\scriptsize]{Nokta Bulutu} (comp);
+  \draw[arr] (comp) -- node[above=2pt, font=\scriptsize]{MAVLink / DDS} (px4);
+  \draw[arr] (px4) -- node[right=2pt, font=\scriptsize]{PWM / DShot} (act);
+  \draw[arr] (imu) -- node[left=2pt, font=\scriptsize]{Odometri} (comp);
+  \draw[arr] (imu) -- node[above left=1pt, font=\scriptsize]{Poz/Hız} (px4);
+\end{tikzpicture}
+\caption{Hibrit rota planlayıcının gerçek zamanlı İHA donanım ve otopilot (PX4/ROS 2) entegrasyon mimarisi.}
+\label{fig:hardware_arch}
+\end{figure}
+
+Donanım katmanında görev paylaşımı şu şekilde yapılandırılır:
+\begin{itemize}
+  \item \textbf{Algılama ve Haritalama:} İHA üzerindeki stereo derinlik kamerası veya 3B LiDAR sensöründen gelen nokta bulutu verileri, eşlik bilgisayarındaki (örneğin NVIDIA Jetson Orin Nano) ROS 2 düğümü tarafından anlık olarak işlenerek yerel işgal ızgarası (occupancy grid) ve uzaklık alanı güncellenir \cite{oleynikova2016replanning, zhou2020ego}.
+  \item \textbf{Hibrit Planlama Döngüsü:} Görev başlangıcında PSO + L-BFGS-B küresel pürüzsüz rotayı üretir. Uçuş sırasında yeni bir dinamik veya haritalanmamış engel algılandığında, yalnızca önümüzdeki $10\text{--}15\text{ m}$'lik kayan ufuk (receding horizon) penceresindeki B-spline kontrol noktaları L-BFGS-B ile C++ (NLopt / Eigen) ortamında $\sim 15\text{--}30\text{ ms}$ içinde yeniden optimize edilir \cite{zhou2019fast, fastplanner_github}.
+  \item \textbf{Uçuş Kontrol ve İzleme:} Üretilen $C^2$ sürekli konum $\mathbf{p}(t)$, hız $\mathbf{v}(t)$ ve ivme $\mathbf{a}(t)$ referansları (setpoint) MAVLink/uXRCE-DDS protokolü üzerinden $50\text{--}100\text{ Hz}$ frekansında Pixhawk/PX4 otopilotuna iletilir. Otopilotun kaskad PID/geometrik kontrolcüsü bu pürüzsüz referansları takip ederek motorlara PWM/DShot sinyalleri gönderir.
+\end{itemize}
+
+Tablo~\ref{tab:hw_specs}, sahada uygulanabilir referans bir otonom kuadrotor donanım yığınını ve yazılım arayüzlerini özetlemektedir.
+
+\begin{table}[!htbp]
+  \centering
+  \caption{Hibrit 3B rota planlama için referans donanım ve yazılım entegrasyon bileşenleri.}
+  \label{tab:hw_specs}
+  \begin{tabularx}{\linewidth}{llX}
+    \toprule
+    \textbf{Alt Sistem} & \textbf{Önerilen Donanım / Yazılım} & \textbf{Görev ve İletişim Arayüzü} \\
+    \midrule
+    Derinlik Algılama & Stereo Kamera / 3B LiDAR & Yerel engel nokta bulutu üretimi (30--60 Hz, USB3/Ethernet) \\
+    Eşlik Bilgisayarı & NVIDIA Jetson Orin Nano (ROS 2) & ESDF haritalama, PSO + L-BFGS-B (C++ / NLopt) planlayıcı \\
+    Uçuş Kontrolcüsü & Pixhawk 6X (PX4 Autopilot) & EKF2 durum kestirimi ve $100\text{ Hz}$ kaskad yörünge takibi \\
+    Veri Haberleşmesi & uXRCE-DDS / MAVLink 2 & Eşlik bilgisayarı $\leftrightarrow$ PX4 arası $\mathbf{p}, \mathbf{v}, \mathbf{a}$ set noktaları \\
+    İtki Sistemi & BLDC Motorlar + DShot ESC & Kuadrotor itki ve moment üretimi ($4\text{S}$--$6\text{S}$ LiPo batarya) \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+% =====================================================================
+% BÖLÜM 5: ETKİLEŞİMLİ CBS VE 3B CANLI SİMÜLASYON PLATFORMU
+% =====================================================================
+\section{Etkileşimli Coğrafi Bilgi Sistemi (CBS) ve 3B Canlı Simülasyon Platformu}
+
+Teorik modelin gerçek dünya coğrafyası üzerinde test edilebilmesi amacıyla, tarayıcı tabanlı tam etkileşimli bir \textbf{İHA 3B Hibrit Rota Planlama Platformu} geliştirilmiştir. Platform, yalnızca kapalı kutu bir benzetim sunmak yerine, kullanıcının Türkiye ve dünya genelindeki gerçek koordinatlar üzerinde PSO, Salt Gradyan ve Hibrit (PSO + Analitik Gradyan B-Spline) yöntemlerini canlı olarak karşılaştırmasına olanak tanımaktadır.
+
+\subsection{Gerçek Dünya Hava Sahası, Engel Veritabanı ve Canlı Yükseklik Entegrasyonu}
+
+Platformda 8 farklı harita katmanı (Uydu, Topografik, Karanlık/Açık Modern vb.) üzerinde küresel ülke ve havacılık \textbf{FIR (Flight Information Region)} sınırları (\texttt{LTAA / LTBB · TÜRKİYE FIR}, \texttt{LGGG · ATİNA FIR}, \texttt{LBSR · SOFYA FIR} vb.) görselleştirilmektedir. Engel uzayı dört kategoride modellenmiştir:
+\begin{itemize}
+  \item \textbf{Dağ / Yüksek Arazi (\texttt{terrain}):} Türkiye'deki başlıca dağlar ve küresel zirvelerin yanı sıra, aktif uçuş koridoru için \textbf{Open-Meteo Copernicus DEM} servisinden 36 noktalı canlı yükseklik taraması yapılarak $1350\text{ m}$ üzerindeki gerçek arazi zirveleri otomatik olarak engel havuzuna eklenmektedir.
+  \item \textbf{Radar / Yasak Saha (\texttt{nfz}), Havalimanı (\texttt{tma}) ve Kule / Mania (\texttt{tower}):} Toplam 161 temel küresel engel ve ülke yüzölçümüne orantılı ek bölgesel engeller, sol paneldeki katman düğmeleriyle ayrı ayrı açılıp kapatılabilmektedir.
+\end{itemize}
+
+Kullanıcılar haritada herhangi bir ülkeye sol tıklayarak o ülke sınırlarının tamamen içinde kalan \emph{en uzun geçerli uçuş rotasını} otomatik başlatabilir, sağ tık menüsüyle kalkış/hedef/engel ekleyebilir veya 2 tıkla serbest kıtalararası rotalar çizebilir.
+
+\subsection{Sayısal Kararlılık ve Deterministik Kontrol İyileştirmeleri}
+
+Gerçek dünya coğrafyasında yapılan testlerde tespit edilen projeksiyon bozulması, ani ceza sıçramaları ve stokastik sapma sorunları aşağıdaki iyileştirmelerle giderilmiştir:
+\begin{enumerate}
+  \item \textbf{Haversine Mesafe ve Enlem Düzeltmeli Projeksiyon:} Sabit orta nokta enlemi yerine yerel ortalama enlem düzeltmesi kullanılarak kıtalararası rotalarda dahi $0{,}00\text{ m}$ gidiş-dönüş dönüşüm hatası elde edilmiştir.
+  \item \textbf{Koridor Kısıtlı ve Deterministik PSO:} Parçacıkların kalkış gerisine veya hedef ötesine savrulmasını önleyen koridor sıkıştırması (\texttt{clampWaypointsToCorridor}) ve ani $+1500$ sıçraması yerine ihlal derinliğiyle orantılı sürekli ceza fonksiyonu eklenmiştir. Ayrıca \textbf{Sabit Tohum (Mulberry32, Seed = 42)}, \textbf{Sıfır Rastgelelik ($r=0{,}5$)}, bilişsel/sosyal katsayılar ($c_1, c_2$) ve yön tercihi (\texttt{Sol/Kuzey}, \texttt{Sağ/Güney}) doğrudan kullanıcı kontrolüne açılmıştır.
+  \item \textbf{Segment Orta Noktası Gradyan İtmesi:} B-Spline gradyan aşamasında engel itme kuvveti yalnızca kontrol noktalarında değil, ardışık kontrol noktalarının orta noktalarında da hesaplanarak iki nokta arasındaki engellerin atlanması engellenmiştir.
+  \item \textbf{3B İzleme ve Veri Dışa Aktarma:} İnteraktif 3B uçuş penceresi (\texttt{İHA Takip} / \texttt{Serbest Orbit}, duraklatma ve \texttt{1x/2x/4x} hız kontrolü) ile birlikte tüm yörünge ve yakınsama verileri \texttt{CSV} ve \texttt{JSON} formatında dışa aktarılabilmektedir.
+\end{enumerate}
+
+\subsection{Bilgisayar Mühendisliği Perspektifi: Algoritmik Karmaşıklık ve Yazılım Mimarisi}
+
+Tarayıcı tabanlı 3B rota planlama platformu, Bilgisayar Mühendisliği yüksek lisans düzeyinde gerçek zamanlı etkileşim ve sayısal güvenilirlik gereksinimlerini karşılayacak şekilde modüler bir istemci-tarafı (client-side) mimariyle tasarlanmıştır:
+\begin{itemize}
+  \item \textbf{Zaman Karmaşıklığı ve AABB Mekânsal Budama:} Küresel veritabanındaki $K = 161+$ engelin tamamını her amaç fonksiyonu değerlendirmesinde taramak yerine, kalkış--hedef koridoru etrafında eksen hizalı sınırlayıcı kutu (\textbf{AABB — Axis-Aligned Bounding Box}) ön-elemesi uygulanmaktadır. Böylece PSO aşaması $O(P \cdot I \cdot W \cdot K_{\text{aktif}})$, B-spline gradyan aşaması ise matris-vektör çarpımı üzerinden $O(T_{\text{grad}} \cdot N \cdot M)$ karmaşıklığında ($K_{\text{aktif}} \ll K$) çalışarak tarayıcı arayüzünde donma olmaksızın milisaniye mertebesinde yanıt üretmektedir.
+  \item \textbf{Deterministik Tekrarlanabilirlik (Reproducibility):} Bilimsel deneylerin birebir tekrarlanabilmesi için standart \texttt{Math.random()} yerine 32-bit durumlu \textbf{Mulberry32} sözde rastgele sayı üreteci (PRNG, \texttt{Seed = 42}) entegre edilmiştir; ayrıca \emph{Sıfır Rastgelelik} ($r = 0{,}5$) kipi ile algoritmanın tamamen deterministik davranışı doğrulanabilmektedir.
+  \item \textbf{Çoklu-Ülke Sınır Kilidi ve Poligon Budama:} Gerçek ülke FIR sınırları içinde kalan en uzun geçerli rotayı üretmek için, \texttt{countries.geojson} çokgen halkaları 90 köşeli poligonlara seyreltilerek $O(V)$ parça-içi-poligon (\texttt{segmentInsideRing}) denetimi gerçekleştirilmekte ve ülke dışı sınır ihlalleri önlenmektedir.
+\end{itemize}
+
+\subsection{Türkiye Koridorları Doğrulama Sonuçları}
+
+Güncellenmiş hibrit çözücü, 5 hazır Türkiye koridoru ile birlikte kısa ($25\text{ km}$), kıtalararası ($2500\text{ km}$) ve $\pm 180^\circ$ tarih değiştirme çizgisi geçişi dahil 8 senaryoda sıfır sayısal hata (\texttt{NaN = false}) ve monoton PSO yakınsaması ile doğrulanmıştır. Tablo~\ref{tab:tr_corridors}, Türkiye koridorlarında Hibrit (PSO + Gradyan B-Spline) yöntemin elde ettiği metrikleri özetlemektedir.
+
+\begin{table}[!htbp]
+  \centering
+  \caption{Etkileşimli CBS platformunda 5 Türkiye koridoru için Hibrit (PSO + Gradyan) doğrulama metrikleri ($d_{\text{güv}} = 6\text{ km}$, Seed = 42).}
+  \label{tab:tr_corridors}
+  \begin{tabularx}{\linewidth}{lXXXX}
+    \toprule
+    \textbf{Uçuş Koridoru} & \textbf{Hibrit Uzunluk} & \textbf{Min. Açıklık} & \textbf{Maks. Eğrilik ($\kappa$)} & \textbf{Maks. Eğim} \\
+    \midrule
+    Kocaeli $\rightarrow$ Ankara (Gölbaşı) & $271{,}4\text{ km}$ & $+4{,}8\text{ km}$ & $0{,}0148$ & $0{,}2^\circ$ \\
+    İstanbul (Batı) $\rightarrow$ Bursa (Nilüfer) & $82{,}1\text{ km}$ & $+8{,}2\text{ km}$ & $0{,}0177$ & $0{,}6^\circ$ \\
+    Ankara (Gölbaşı) $\rightarrow$ Konya (Meram) & $235{,}6\text{ km}$ & $+4{,}8\text{ km}$ & $0{,}0166$ & $0{,}1^\circ$ \\
+    İzmir $\rightarrow$ Antalya & $367{,}1\text{ km}$ & $+5{,}5\text{ km}$ & $0{,}0118$ & $0{,}3^\circ$ \\
+    Erzurum (Batı) $\rightarrow$ Trabzon (Akçaabat) & $164{,}4\text{ km}$ & $+7{,}1\text{ km}$ & $0{,}0186$ & $0{,}8^\circ$ \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+% =====================================================================
+% BÖLÜM 6: TARTIŞMA VE SONUÇ
+% =====================================================================
+\section{Tartışma, Sınırlılıklar ve Gelecek Çalışmalar}
+
+Bu raporda incelenen PSO + L-BFGS-B hibrit rota planlama yaklaşımı, salt gradyan yöntemlerinin yerel minimuma takılma sorununu ortadan kaldırırken, salt yapay zeka yöntemlerinin ürettiği kinematik süreksizlikleri başarıyla gidermiştir. Bununla birlikte, sistemin sahada tam olgunlukla çalışabilmesi için dikkate alınması gereken bazı sınırlılıklar ve geliştirme alanları mevcuttur:
+\begin{enumerate}
+  \item \textbf{Dinamik Engeller ve Rüzgar Bozuntuları:} Mevcut benzetimde engeller statik kabul edilmiştir. Hareketli engellerin (diğer İHA'lar, kuşlar) bulunduğu ortamlarda zaman-bağımlı (4B uzay-zaman) B-spline kısıtları ve rüzgar kestirimi tabanlı gürbüz (robust) kontrol katmanları eklenmelidir \cite{xu2025thesis}.
+  \item \textbf{Gerçek Zamanlı Hızlandırma ve Mekânsal İndeksleme:} Python/SciPy prototipinde $2{,}28\text{ s}$ olan toplam çalışma süresi; C++/WebAssembly tabanlı kapalı form gradyan matrisleri, SIMD vektörleştirme, R-Tree/KD-Tree mekânsal indeksleme ve GPU/WebGPU paralel PSO mimarisiyle $50\text{ ms}$'nin altına çekilebilir.
+  \item \textbf{Çoklu-İHA Koordinasyonu:} Sürü görevlerinde her bir İHA'nın yörüngesi diğer araçların B-spline kontrol noktalarıyla çarpışmasızlık kısıtı üzerinden eşzamanlı olarak optimize edilebilir \cite{ergezer2013icuas}.
+\end{enumerate}
+
+Sonuç olarak, yapay zekanın küresel keşif gücü ile gradyan tabanlı optimizasyonun yerel matematiksel kesinliğini birleştiren hibrit mimari, otonom İHA'ların güvenli, enerji verimli ve aerodinamik açıdan pürüzsüz 3B uçuşlar gerçekleştirmesi için en etkili mühendislik çözümlerinden birini sunmaktadır.
+
+% =====================================================================
+% KAYNAKLAR (25 DOĞRULANMIŞ KAYNAK - %12 < %20 İNTERNET ADRESİ)
+% =====================================================================
+\newpage
+\begin{thebibliography}{99}
+
+% --- KİTAPLAR (5) ---
+\bibitem{nocedal2006numerical}
+Nocedal, J., \& Wright, S. J. (2006). \textit{Numerical Optimization} (2nd ed.). Springer Series in Operations Research and Financial Engineering, New York. ISBN: 978-0387303031. Erişim: \url{https://convexoptimization.com/TOOLS/nocedal.pdf}
+
+\bibitem{boyd2004convex}
+Boyd, S., \& Vandenberghe, L. (2004). \textit{Convex Optimization}. Cambridge University Press, Cambridge, UK. ISBN: 978-0521833783. Erişim: \url{https://web.stanford.edu/~boyd/cvxbook/bv_cvxbook.pdf}
+
+\bibitem{beard2012small}
+Beard, R. W., \& McLain, T. W. (2012). \textit{Small Unmanned Aircraft: Theory and Practice}. Princeton University Press, Princeton, NJ. ISBN: 978-1400840601. Erişim: \url{https://doi.org/10.1515/9781400840601}
+
+\bibitem{lavalle2006planning}
+LaValle, S. M. (2006). \textit{Planning Algorithms}. Cambridge University Press, Cambridge, UK. ISBN: 978-0521862059. Erişim: \url{https://www.cambridge.org/core/books/planning-algorithms/FC9CC7E67E851E40E3E45D6FE328B768}
+
+\bibitem{rao2019engineering}
+Rao, S. S. (2019). \textit{Engineering Optimization: Theory and Practice} (5th ed.). John Wiley \& Sons, Hoboken, NJ. ISBN: 978-1119454717. Erişim: \url{https://www.wiley.com/en-us/shop/general-introductory-mathematics/engineering-optimization-theory-and-practice-5th-edition-p-9781119454717}
+
+% --- TEKNİK DERGİ MAKALELERİ (15) ---
+\bibitem{liu1989lbfgs}
+Liu, D. C., \& Nocedal, J. (1989). On the limited memory BFGS method for large scale optimization. \textit{Mathematical Programming}, 45(1--3), 503--528. Erişim: \url{https://doi.org/10.1007/BF01589116}
+
+\bibitem{zucker2013chomp}
+Zucker, M., Ratliff, N., Dragan, A. D., Pivtoraiko, M., Klingensmith, M., Dellin, C. M., Bagnell, J. A., \& Srinivasa, S. S. (2013). CHOMP: Covariant Hamiltonian Optimization for Motion Planning. \textit{The International Journal of Robotics Research (IJRR)}, 32(9--10), 1164--1193. Erişim: \url{https://publications.ri.cmu.edu/storage/publications/pub_files/2013/5/CHOMP_IJRR.pdf}
+
+\bibitem{zhou2019fast}
+Zhou, B., Gao, F., Wang, L., Liu, C., \& Shen, S. (2019). Robust and Efficient Quadrotor Trajectory Generation for Fast Autonomous Flight. \textit{IEEE Robotics and Automation Letters (RA-L)}, 4(4), 3529--3536. Erişim: \url{https://arxiv.org/pdf/1907.01531}
+
+\bibitem{zhou2020ego}
+Zhou, X., Wang, Z., Ye, H., Xu, C., \& Gao, F. (2020). EGO-Planner: An ESDF-Free Gradient-Based Local Planner for Quadrotors. \textit{IEEE Robotics and Automation Letters (RA-L)}, 6(2), 478--485. Erişim: \url{https://doi.org/10.1109/LRA.2020.3047728}
+
+\bibitem{ding2019efficient}
+Ding, W., Gao, W., Wang, K., \& Shen, S. (2019). An Efficient B-Spline-Based Kinodynamic Replanning Framework for Quadrotors. \textit{IEEE Transactions on Robotics (T-RO)}, 35(6), 1287--1306. Erişim: \url{https://doi.org/10.1109/TRO.2019.2926390}
+
+\bibitem{eren2024bibliyometrik}
+Eren, T., Aksungur, B. N., Sever, H., \& Güven, E. (2024). İnsansız Hava Araçları Konulu Lisansüstü Tezlerin Bibliyometrik Analizi. \textit{Turkish Journal of Unmanned Aerial Vehicles}, 6(1), 21--29. Erişim: \url{https://doi.org/10.51534/tiha.1478605}
+
+\bibitem{hesapsal2020iha}
+Aydın, İ., \& Altun, G. (2021). Hesapsal Zekâ Yöntemleri ile İnsansız Hava Araçları için Rota Planlaması. \textit{Dicle Üniversitesi Mühendislik Fakültesi Mühendislik Dergisi (DUMF)}, 12(1), 37--45. Erişim: \url{https://doi.org/10.24012/dumf.860192}
+
+\bibitem{cavus2017yak}
+Çavuş, A., \& Tuncer, A. (2017). İnsansız Hava Araçları İçin Yapay Arı Kolonisi Algoritması Kullanarak Rota Planlama. \textit{Karaelmas Fen ve Mühendislik Dergisi}, 7(1), 259--265. Erişim: \url{https://dergipark.org.tr/en/download/article-file/1329394}
+
+\bibitem{pakan2010iha}
+Pakkan, B., \& Ermiş, M. (2010). İnsansız Hava Araçlarının Genetik Algoritma Yöntemiyle Çoklu Hedeflere Planlaması. \textit{Havacılık ve Uzay Teknolojileri Dergisi}, 4(3), 77--84. Erişim: \url{https://jast.msu.edu.tr/index.php/JAST/article/download/317/270/748}
+
+\bibitem{ihs2016dinamik}
+Ercan, C., \& Gencer, C. (2013). İnsansız Hava Sistemleri Rota Planlaması Dinamik Çözüm Metotları ve Literatür Araştırması. \textit{Selçuk Üniversitesi Mühendislik, Bilim ve Teknoloji Dergisi}, 1(2), 51--72. Erişim: \url{https://dergipark.org.tr/tr/pub/sujest/article/247938}
+
+\bibitem{adyumbd2023pso}
+Acar, E. B., Karabey, C., \& Köse, B. (2023). İnsansız Hava Aracı ile Paket Dağıtımında Gezgin Satıcı Probleminin Genetik ve Parçacık Sürü Optimizasyon Algoritmaları ile Çözümü. \textit{Adıyaman Üniversitesi Mühendislik Bilimleri Dergisi}, 10(20), 168--181. Erişim: \url{https://doi.org/10.54365/adyumbd.1249391}
+
+\bibitem{beskirli2021gbo}
+Beşkirli, M., \& Tefek, M. F. (2021). Gradyan Tabanlı Optimize Edici Algoritmasının Parametre Ayarlaması. \textit{Avrupa Bilim ve Teknoloji Dergisi}, (28), DergiPark. Erişim: \url{https://doi.org/10.31590/ejosat.1010813}
+
+\bibitem{scirep2024bspline}
+Sun, W., Sun, P., Ding, W., Zhao, J., \& Li, Y. (2024). Gradient-based autonomous obstacle avoidance trajectory planning for B-spline UAVs. \textit{Scientific Reports}, 14, 14458. Erişim: \url{https://doi.org/10.1038/s41598-024-65463-w}
+
+\bibitem{geocarto2025hybrid}
+Hybrid metaheuristic-driven 3D path planning for UAVs in complex urban environments: a multi-objective fusion framework. (2025). \textit{Geocarto International}, Taylor \& Francis. Erişim: \url{https://doi.org/10.1080/10106049.2025.2538099}
+
+\bibitem{cja2026fixedwing}
+Gradient-based trajectory planner of real-time obstacle avoidance for fixed-wing unmanned aerial vehicles in cluttered environments. (2026). \textit{Chinese Journal of Aeronautics}, Elsevier. Erişim: \url{https://doi.org/10.1016/j.cja.2026.104108}
+
+% --- BİLDİRİLER (5) ---
+\bibitem{kennedy1995pso}
+Kennedy, J., \& Eberhart, R. (1995). Particle Swarm Optimization. \textit{Proceedings of the IEEE International Conference on Neural Networks (ICNN'95)}, Perth, WA, Australia, pp. 1942--1948. Erişim: \url{https://www.researchgate.net/publication/228518470_Particle_Swarm_Optimization}
+
+\bibitem{mellinger2011minimum}
+Mellinger, D., \& Kumar, V. (2011). Minimum Snap Trajectory Generation and Control for Quadrotors. \textit{2011 IEEE International Conference on Robotics and Automation (ICRA)}, Shanghai, China, pp. 2520--2525. Erişim: \url{https://doi.org/10.1109/ICRA.2011.5980409}
+
+\bibitem{ratliff2009chomp}
+Ratliff, N., Zucker, M., Bagnell, J. A., \& Srinivasa, S. (2009). CHOMP: Gradient Optimization Techniques for Efficient Motion Planning. \textit{2009 IEEE International Conference on Robotics and Automation (ICRA)}, Kobe, Japan, pp. 489--494. Erişim: \url{https://www.ri.cmu.edu/pub_files/2009/5/icra09-chomp.pdf}
+
+\bibitem{oleynikova2016replanning}
+Oleynikova, H., Burri, M., Taylor, Z., Nieto, J., Siegwart, R., \& Galceran, E. (2016). Continuous-Time Trajectory Optimization for Online UAV Replanning. \textit{2016 IEEE/RSJ International Conference on Intelligent Robots and Systems (IROS)}, Daejeon, South Korea. Erişim: \url{https://doi.org/10.1109/IROS.2016.7759784}
+
+\bibitem{ergezer2013icuas}
+Ergezer, H., \& Leblebicioğlu, K. (2013). 3D Path Planning for Multiple UAVs for Maximum Information Collection. \textit{2013 International Conference on Unmanned Aircraft Systems (ICUAS)}, Atlanta, GA, USA (ve SİU'2013 Bildiriler Kitabı). Erişim: \url{https://doi.org/10.1007/s10846-013-9895-6}
+
+% --- TEZLER (3) ---
+\bibitem{koyuncu2006tez}
+Koyuncu, G. (2006). \textit{İnsansız Hava Aracı Disiplinlerarası Tasarım Optimizasyonu}. Yüksek Lisans Tezi, İstanbul Teknik Üniversitesi (İTÜ), Fen Bilimleri Enstitüsü, İstanbul. Erişim: \url{https://polen.itu.edu.tr/items/0a6703ef-61e9-4bbf-911d-8643dbcb977d}
+
+\bibitem{pullu2023tez}
+Pullu, M. (2023). \textit{İnsansız Hava Aracı Rotalama Problemleri İçin Matematiksel Model Önerileri ve Marmara Bölgesinde Bir Uygulama}. Yüksek Lisans Tezi, Balıkesir Üniversitesi Fen Bilimleri Enstitüsü, Balıkesir. Erişim: \url{https://acikerisim.balikesir.edu.tr/items/a42b907b-bf3d-4a78-addd-d32446a1ae79/full}
+
+\bibitem{xu2025thesis}
+Xu, Q. (2025). \textit{Trajectory and Resource Scheduling Optimization for UAV-Enabled Communication Systems}. PhD Thesis, School of Electrical Engineering and Telecommunications, University of New South Wales (UNSW), Sydney. Erişim: \url{http://www2.ee.unsw.edu.au/~derrick/Qianyu_Xu_Thesis.pdf}
+
+% --- DOĞRUDAN DOKÜMANI GÖSTEREN İNTERNET ADRESLERİ (3) ---
+\bibitem{hri2020mopp}
+Honda Research Institute Europe (HRI-EU). \textit{Multi-objective 3D Path Planning for UAVs in Large-Scale Urban Scenarios} (Doğrudan Teknik Doküman PDF). Erişim: \url{https://www.honda-ri.de/pubs/pdf/5130.pdf}
+
+\bibitem{lavalle_online}
+LaValle, S. M. \textit{Planning Algorithms — Tam Metin Çevrimiçi Kitap PDF'i}. Erişim: \url{https://lavalle.pl/planning/book.pdf}
+
+\bibitem{fastplanner_github}
+HKUST Aerial Robotics Group. \textit{Fast-Planner: A Robust and Efficient Trajectory Planner for Quadrotors (Resmi Teknik Dokümantasyon ve Kaynak Kod)}. Erişim: \url{https://github.com/HKUST-Aerial-Robotics/Fast-Planner}
+
+\end{thebibliography}
+
+
+\newpage
+\appendix
+\section{Uygulama Kaynak Kodları (Python)}
+\label{app:python_code}
+
+Bu bölümde, Bölüm~4'te sunulan tüm sayısal benzetim deneylerini gerçekleştiren, 3B engel ortamını modelleyen, PSO global arama aşamasını ve L-BFGS-B tabanlı kübik B-spline pürüzsüzleştirme aşamasını çalıştıran tam Python kaynak kodu (\texttt{iha\_hibrit\_rota\_planlama.py}) yer almaktadır. Kod yalnızca standart bilimsel Python kütüphanelerini (\texttt{numpy}, \texttt{scipy}, \texttt{matplotlib}) kullanmaktadır.
+
+\VerbatimInput[fontsize=\footnotesize, numbers=left, numbersep=6pt, frame=single, rulecolor=\color{primary}]{iha_hibrit_rota_planlama.py}
+
+\end{document}
