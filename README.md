@@ -2,11 +2,6 @@
 
 [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/halukcansarioz/iha-hibrit-rota-planlama/blob/main/IHA_Hibrit_Rota_Planlama_Colab.ipynb)
 
-**Kocaeli Üniversitesi — Fen Bilimleri Enstitüsü — Bilgisayar Mühendisliği Anabilim Dalı**  
-**Ders:** Optimizasyon Teorisi (Yüksek Lisans)  
-**Hazırlayan:** Haluk Can Sarıöz (255112046)  
-**Öğretim Üyesi:** Prof. Dr. Yaşar Becerikli  
-
 ## Proje Özeti
 
 Bu repo, engellerle dolu 3 boyutlu (3B) ortamlarda otonom İHA'lar için **iki aşamalı hibrit rota planlama** mimarisini içerir:
