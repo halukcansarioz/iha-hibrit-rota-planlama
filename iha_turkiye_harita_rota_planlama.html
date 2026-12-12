@@ -1369,11 +1369,15 @@
       if (fetchedDemKeys.has(key)) return;
       fetchedDemKeys.add(key);
       const lats = [], lngs = [];
-      const N = 6;
+      const N = 8;
+      const spanLat = Math.max(0.4, maxLat - minLat);
+      const spanLng = Math.max(0.4, maxLng - minLng);
       for (let i = 0; i < N; i++) {
-        const la = minLat + ((i + 0.5) / N) * Math.max(0.4, maxLat - minLat);
         for (let j = 0; j < N; j++) {
-          const ln = normLng(minLng + ((j + 0.5) / N) * Math.max(0.4, maxLng - minLng));
+          const jLat = ((((i * 7 + j * 13 + 3) % 11) / 11) - 0.5) * 0.65;
+          const jLng = ((((i * 11 + j * 5 + 7) % 11) / 11) - 0.5) * 0.65;
+          const la = minLat + ((i + 0.5 + jLat) / N) * spanLat;
+          const ln = normLng(minLng + ((j + 0.5 + jLng) / N) * spanLng);
           lats.push(la.toFixed(3));
           lngs.push(ln.toFixed(3));
         }
@@ -1382,23 +1386,33 @@
         .then(r => r.json())
         .then(data => {
           if (!data || !Array.isArray(data.elevation)) return;
-          let added = 0;
+          const candidates = [];
           for (let k = 0; k < data.elevation.length; k++) {
             const elev = data.elevation[k];
-            if (typeof elev !== "number" || elev < 1350) continue;
-            const pLat = parseFloat(lats[k]), pLng = parseFloat(lngs[k]);
+            if (typeof elev !== "number" || elev < 1500) continue;
+            candidates.push({
+              lat: parseFloat(lats[k]),
+              lng: parseFloat(lngs[k]),
+              elev
+            });
+          }
+          // En yüksek gerçek zirveleri önceliklendir ve aralarında en az 42 km boşluk bırak
+          candidates.sort((a, b) => b.elev - a.elev);
+          let added = 0;
+          for (let c = 0; c < candidates.length && added < 6; c++) {
+            const cand = candidates[c];
             let dup = false;
             const checkList = [...BASE_OBSTACLES, ...demObstacles];
             for (let b = 0; b < checkList.length; b++) {
-              if (haversineKm(pLat, pLng, checkList[b].lat, checkList[b].lng) < 20) { dup = true; break; }
+              if (haversineKm(cand.lat, cand.lng, checkList[b].lat, checkList[b].lng) < 42) { dup = true; break; }
             }
             if (dup) continue;
             demObstacles.push({
-              lat: pLat, lng: pLng,
-              rKm: elev > 3000 ? 22 : 16,
-              hM: Math.round(elev),
+              lat: cand.lat, lng: cand.lng,
+              rKm: cand.elev > 3000 ? 18 : (cand.elev > 2000 ? 14 : 11),
+              hM: Math.round(cand.elev),
               type: "terrain",
-              label: `Gerçek Arazi (${Math.round(elev)}m)`
+              label: `Gerçek Zirve (${Math.round(cand.elev)}m)`
             });
             added++;
           }
